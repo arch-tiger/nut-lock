@@ -1,0 +1,34 @@
+# 基础 API 设计规范
+
+`lock-base` 模块承载跨后端共享的契约与数据类型：方法级注解、锁标识、锁属性、一次加锁定义。本规范只解释实现，不新增对外行为；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
+
+## 一、职责边界
+
+- `lock-base` 只放契约与不可变数据类型，不含后端实现（Redis / ZooKeeper 的加锁逻辑在各自后端模块）。
+- 后端模块依赖本模块暴露的类型，不反向依赖。
+
+## 二、类型关系
+
+- `NutLock`：方法级注解，声明一次加锁所需的命名空间、锁键、超时、过期与联锁开关；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
+- `LockKey`：锁的唯一标识（namespace + key），由注解解析后产出。
+- `LockProperties`：超时与过期属性，`Duration` 类型；`expire` 可为 null，由后端默认机制兜底。
+- `LockDefinition`：一次加锁的完整定义（`LockKey` + `LockProperties`），是后端模块消费的最小单元。
+
+## 三、注解默认值约定
+
+`NutLock.timeout` 与 `NutLock.expire` 的默认值为 `0`，语义为"缺省走全局默认"：
+
+- 运行期判定统一用 `<= 0`，不用 `== -1`。
+- 原因：时长类参数的合法语义是正数毫秒；`0` 与负数均无业务意义，统一收归"走全局默认"，避免哨兵值割裂。
+- 后端模块在拿到注解值后，先判 `<= 0` 再取全局配置填充。
+
+> 注：默认值语义属于对外行为契约，本规范只解释实现侧如何判定；契约正文以 `README.md` 为准。
+
+## 四、record 注释
+
+`LockKey` / `LockProperties` / `LockDefinition` 均为 record，组件字段注释统一写在类级 Javadoc 的 `@param`，不在组件声明处另写。
+
+## 五、空值约定
+
+- `LockProperties.expire` 允许为 null，表达"由后端默认机制维持并兜底释放"；`timeout` 不允许为 null。
+- 后端模块消费时对 `expire == null` 走兜底分支，不抛异常。

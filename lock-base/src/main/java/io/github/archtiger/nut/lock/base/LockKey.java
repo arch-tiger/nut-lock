@@ -1,0 +1,13 @@
+package io.github.archtiger.nut.lock.base;
+
+/**
+ * 分布式锁的唯一标识。
+ *
+ * @param namespace 锁命名空间，用于隔离不同业务域
+ * @param key       命名空间内的锁键
+ */
+public record LockKey(
+        String namespace,
+        String key
+) {
+}
