@@ -2,20 +2,16 @@ package io.github.archtiger.nut.lock.core.internal.utils;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
-import java.util.regex.Pattern;
 
 /**
  * 方法实参定位工具：按 {@code paramName} 从方法实参中取出锁参数对象。
  * <p>
- * 支持两种格式：纯数字（如 {@code "0"}）按形参索引取（不依赖编译形参名），或普通 Java 标识符按形参名匹配（需 {@code -parameters}）。
+ * 仅支持两种格式：纯数字（如 {@code "0"}）按形参索引取（不依赖编译形参名），或普通 Java 标识符按形参名匹配（需 {@code -parameters}）。
  *
  * @author LiXin
  * @since 2026/12/29
  */
 public final class MethodParamUtil {
-
-    private static final Pattern INDEX = Pattern.compile("^\\d+$");
-    private static final Pattern IDENTIFIER = Pattern.compile("^[a-zA-Z_$][a-zA-Z0-9_$]*$");
 
     private MethodParamUtil() {
     }
@@ -30,13 +26,34 @@ public final class MethodParamUtil {
      */
     public static Object resolve(String paramName, Method method, Object[] args) {
         StringUtil.requireNonBlank(paramName, "paramName must not be blank");
-        if (INDEX.matcher(paramName).matches()) {
+        if (isNumeric(paramName)) {
             return resolveByIndex(Integer.parseInt(paramName), method, args, paramName);
         }
-        if (!IDENTIFIER.matcher(paramName).matches()) {
+        if (!isJavaIdentifier(paramName)) {
             throw new IllegalArgumentException("paramName must be either a numeric index or a valid Java identifier: " + paramName);
         }
         return resolveByName(paramName, method, args);
+    }
+
+    private static boolean isNumeric(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (!Character.isDigit(value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isJavaIdentifier(String value) {
+        if (value.isEmpty() || !Character.isJavaIdentifierStart(value.charAt(0))) {
+            return false;
+        }
+        for (int i = 1; i < value.length(); i++) {
+            if (!Character.isJavaIdentifierPart(value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Object resolveByIndex(int index, Method method, Object[] args, String paramName) {
