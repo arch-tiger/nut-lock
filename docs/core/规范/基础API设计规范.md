@@ -13,7 +13,7 @@
 - `NutLock`：方法级注解，声明一次加锁所需的命名空间、锁键、超时、过期与联锁开关；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
 - `LockKey`：锁的唯一标识（namespace + key），由注解解析后产出。
 - `LockProperties`：超时与过期属性，`Duration` 类型；`expire` 可为 null，由后端默认机制兜底。
-- `LockDefinition`：一次加锁的完整定义（`LockKey` + `LockProperties`），是后端模块消费的最小单元。
+- `LockRequest`：一次加锁请求（`LockKey` + `LockProperties`），是后端模块消费的最小单元。
 
 ## 三、注解默认值约定
 
@@ -27,7 +27,7 @@
 
 ## 四、record 注释
 
-`LockKey` / `LockProperties` / `LockDefinition` 均为 record，组件字段注释统一写在类级 Javadoc 的 `@param`，不在组件声明处另写。
+`LockKey` / `LockProperties` / `LockRequest` 均为 record，组件字段注释统一写在类级 Javadoc 的 `@param`，不在组件声明处另写。
 
 ## 五、空值约定
 

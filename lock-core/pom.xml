@@ -8,4 +8,11 @@
     </parent>
     <artifactId>lock-core</artifactId>
     <name>Lock Core</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>net.openhft</groupId>
+            <artifactId>zero-allocation-hashing</artifactId>
+        </dependency>
+    </dependencies>
 </project>

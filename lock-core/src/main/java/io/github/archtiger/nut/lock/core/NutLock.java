@@ -1,25 +1,21 @@
 package io.github.archtiger.nut.lock.core;
 
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
+import java.lang.annotation.*;
 
 /**
- * 方法级分布式锁注解。
+ * 方法级分布式锁注解，通过锁项数组声明单锁或联锁。
+ *
+ * @author LiXin
+ * @date 2026/12/28
  */
+@Documented
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface NutLock {
     /**
-     * 锁命名空间，用于隔离不同业务域
+     * 锁项数组，声明顺序即获取顺序
      */
-    String namespace();
-
-    /**
-     * 锁键，用于定位同一把锁
-     */
-    String key();
+    LockItem[] value();
 
     /**
      * 获取锁的超时时间（毫秒），缺省 0 表示使用全局默认
