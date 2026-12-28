@@ -1,0 +1,25 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.arch-tiger</groupId>
+        <artifactId>nut-lock</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>lock-curator</artifactId>
+    <name>Nut Lock Curator</name>
+    <description>Curator 后端实现：对接 InterProcessMutex / InterProcessMultiLock 执行加锁。</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.arch-tiger</groupId>
+            <artifactId>lock-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Curator 锁配方：由 lock-curator 传递（curator-framework 随之引入），starter 借此编译期引用并供应用按需引入 -->
+        <dependency>
+            <groupId>org.apache.curator</groupId>
+            <artifactId>curator-recipes</artifactId>
+        </dependency>
+    </dependencies>
+</project>

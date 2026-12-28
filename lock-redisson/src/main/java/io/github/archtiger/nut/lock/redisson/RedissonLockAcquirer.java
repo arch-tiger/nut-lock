@@ -10,7 +10,6 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 /**
  * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock，联锁用 getMultiLock。
@@ -47,7 +46,7 @@ public class RedissonLockAcquirer implements LockAcquirer {
      */
     private RLock singleLock(LockRequest request) {
         LockIdentity identity = request.identities().get(0);
-        return redisson.getLock(toRedisKey(identity));
+        return redisson.getLock(toCompressedKey(identity));
     }
 
     /**
@@ -55,7 +54,7 @@ public class RedissonLockAcquirer implements LockAcquirer {
      */
     private RLock multiLock(LockRequest request) {
         RLock[] locks = request.identities().stream()
-                .map(id -> redisson.getLock(toRedisKey(id)))
+                .map(id -> redisson.getLock(toCompressedKey(id)))
                 .toArray(RLock[]::new);
         return redisson.getMultiLock(locks);
     }
@@ -77,20 +76,20 @@ public class RedissonLockAcquirer implements LockAcquirer {
     }
 
     /**
-     * LockIdentity 转 Redis key：namespace 保持明文便于按业务域排查，parts 拼接后经 XXH3-128 压缩为定长 key。
+     * LockIdentity 转压缩 Redis key：namespace 保持明文便于按业务域排查，parts 拼接后经 XXH3-128 压缩为定长 key。
      * 压缩为 Redis 场景特有需求——ZK 等后端可按需跳过压缩。
      */
-    private String toRedisKey(LockIdentity identity) {
+    @Override
+    public String toCompressedKey(LockIdentity identity) {
         String compressed = StringUtil.compress(String.join(":", identity.parts()));
         return identity.namespace() + ":" + compressed;
     }
 
     /**
-     * 拼接所有锁 key 为逗号分隔串，用于异常信息与锁句柄的 identity() 返回值。
+     * 拼接 namespace 与原始 key 片段，输出明文业务描述，供日志排障。
      */
-    private String describe(LockRequest request) {
-        return request.identities().stream()
-                .map(this::toRedisKey)
-                .collect(Collectors.joining(","));
+    @Override
+    public String toPlainText(LockIdentity identity) {
+        return identity.namespace() + ":" + String.join(":", identity.parts());
     }
 }

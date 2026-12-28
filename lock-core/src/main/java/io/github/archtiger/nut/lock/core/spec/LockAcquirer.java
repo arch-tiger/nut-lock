@@ -1,6 +1,9 @@
 package io.github.archtiger.nut.lock.core.spec;
 
+import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
+
+import java.util.stream.Collectors;
 
 /**
  * 后端获取锁 SPI：接收 lock-core 解析出的加锁请求，执行实际获取并返回已持有的锁句柄。
@@ -20,4 +23,32 @@ public interface LockAcquirer {
      * @return 已成功获取的锁实例，调用方负责 finally 中 {@link DistributedLock#unlock()}
      */
     DistributedLock acquire(LockRequest request);
+
+    /**
+     * 将锁身份转为明文业务描述，供日志与排障使用。
+     *
+     * @param identity 锁身份标识
+     * @return 明文业务描述
+     */
+    String toPlainText(LockIdentity identity);
+
+    /**
+     * 将锁身份转为后端实际加锁使用的压缩 key，供加锁与后端定位使用。
+     *
+     * @param identity 锁身份标识
+     * @return 压缩后的后端 key
+     */
+    String toCompressedKey(LockIdentity identity);
+
+    /**
+     * 拼接所有锁的明文描述与实际压缩 key，供异常信息与锁句柄 identity() 使用。
+     *
+     * @param request 一次加锁请求
+     * @return 逗号分隔的锁描述
+     */
+    default String describe(LockRequest request) {
+        return request.identities().stream()
+                .map(identity -> toPlainText(identity) + " (" + toCompressedKey(identity) + ")")
+                .collect(Collectors.joining(","));
+    }
 }

@@ -16,11 +16,10 @@
             <artifactId>lock-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Redisson 核心 API：编译期引用，provided 不传递；运行期由调用方 redisson-spring-boot-starter 提供 -->
+        <!-- Redisson 核心 API：由 lock-redisson 传递，starter 借此编译期引用并供应用按需引入 -->
         <dependency>
             <groupId>org.redisson</groupId>
             <artifactId>redisson</artifactId>
-            <scope>provided</scope>
         </dependency>
     </dependencies>
 </project>

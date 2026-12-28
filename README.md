@@ -10,6 +10,7 @@
 - `multiLock` 为分布式锁联锁开关，缺省 `false`（不启用联锁，单锁）；`true` 启用联锁，将关联的多把锁作为一个整体加解锁。
 - `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`expire` 可为 null，由后端默认机制维持并兜底释放。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`（`LockProperties` 已是全局默认填充后的最终值），获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
+- `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis` 或 `zookeeper`）条件装配对应的 `LockAcquirer` Bean；所选后端模块未引入时启动报错提示依赖。`NutLockTemplate` 不注册为 Bean。
 
 ## 环境要求
 

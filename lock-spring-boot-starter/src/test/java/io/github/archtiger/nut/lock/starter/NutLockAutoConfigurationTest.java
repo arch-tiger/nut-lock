@@ -1,0 +1,83 @@
+package io.github.archtiger.nut.lock.starter;
+
+import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
+import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
+import org.apache.curator.framework.CuratorFramework;
+import org.junit.jupiter.api.Test;
+import org.redisson.api.RedissonClient;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import java.lang.reflect.Proxy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * NutLockAutoConfiguration 的条件装配与模块缺失校验测试。
+ *
+ * @author LiXin
+ * @since 2026/12/28
+ */
+class NutLockAutoConfigurationTest {
+
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(NutLockAutoConfiguration.class));
+
+    @Test
+    void 选择redis但缺少lockRedisson模块时启动失败并提示依赖() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=redis")
+                .withClassLoader(new FilteredClassLoader(RedissonLockAcquirer.class))
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("lock-redisson"));
+    }
+
+    @Test
+    void 选择zookeeper但缺少lockCurator模块时启动失败并提示依赖() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
+                .withClassLoader(new FilteredClassLoader(CuratorLockAcquirer.class))
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("lock-curator"));
+    }
+
+    @Test
+    void 选择redis且依赖齐备时注册RedissonLockAcquirer() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=redis")
+                .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
+                .run(context -> assertThat(context).hasSingleBean(RedissonLockAcquirer.class));
+    }
+
+    @Test
+    void 选择zookeeper且依赖齐备时注册CuratorLockAcquirer() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
+                .withBean(CuratorFramework.class, () -> stub(CuratorFramework.class))
+                .run(context -> assertThat(context).hasSingleBean(CuratorLockAcquirer.class));
+    }
+
+    @Test
+    void 未配置backend时启动失败并提示配置键约束() {
+        contextRunner.run(context -> assertThat(context.getStartupFailure()).rootCause()
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("plant-zen.nut.lock.backend"));
+    }
+
+    @Test
+    void backend取值非法时启动失败() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=mysql")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("must be 'redis' or 'zookeeper'"));
+    }
+
+    private static <T> T stub(Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> null));
+    }
+}

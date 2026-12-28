@@ -1,0 +1,59 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.arch-tiger</groupId>
+        <artifactId>nut-lock</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>lock-spring-boot-starter</artifactId>
+    <name>Nut Lock Spring Boot Starter</name>
+    <description>Spring Boot 自动装配：按 plant-zen.nut.lock.backend 条件注册 LockAcquirer。</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.arch-tiger</groupId>
+            <artifactId>lock-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- 后端模块可选：由应用按需引入，所选 backend 模块缺失时启动报错；客户端 API 由这两个模块传递 -->
+        <dependency>
+            <groupId>io.github.arch-tiger</groupId>
+            <artifactId>lock-redisson</artifactId>
+            <version>${project.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>io.github.arch-tiger</groupId>
+            <artifactId>lock-curator</artifactId>
+            <version>${project.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <!-- Spring Boot 自动装配 API：编译期借用，provided 不传递 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
