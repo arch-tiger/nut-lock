@@ -1,0 +1,19 @@
+/**
+ * 锁核心模块：注解、模型、SPI 与进程内默认实现。
+ */
+module io.github.archtiger.nut.lock.core {
+
+    requires org.jspecify;
+    requires org.slf4j;
+    requires net.openhft.hashing;
+
+    exports io.github.archtiger.nut.lock.core;
+    exports io.github.archtiger.nut.lock.core.constant;
+    exports io.github.archtiger.nut.lock.core.memory;
+    exports io.github.archtiger.nut.lock.core.model;
+    exports io.github.archtiger.nut.lock.core.spec;
+
+    exports io.github.archtiger.nut.lock.core.internal.utils
+            to io.github.archtiger.nut.lock.redisson,
+               io.github.archtiger.nut.lock.curator;
+}
