@@ -8,12 +8,23 @@
 - `lock` 指定实现 `LockDefinition` 的枚举类型（含 namespace 与 key 计算规则），`param` 指定锁参数对象的方法入参名。
 - `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认。
 - `multiLock` 为分布式锁联锁开关，缺省 `false`（不启用联锁，单锁）；`true` 启用联锁，将关联的多把锁作为一个整体加解锁。
-- `LockRequest`（`LockKey` + `LockProperties`）是后端消费的最小单元；`expire` 可为 null，由后端默认机制维持并兜底释放。
+- `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`expire` 可为 null，由后端默认机制维持并兜底释放。
+- `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`（`LockProperties` 已是全局默认填充后的最终值），获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
 
 ## 环境要求
 
 - JDK 17 及以上
 - Maven 构建
+
+## 模块结构
+
+```text
+nut-lock
+├── lock-core                 # 注解、模型、SPI、LockAcquirer
+├── lock-redisson             # 依赖 core + redisson
+├── lock-curator              # 依赖 core + curator-framework
+└── lock-spring-boot-starter  # 可选，自动装配
+```
 
 ## 快速上手
 

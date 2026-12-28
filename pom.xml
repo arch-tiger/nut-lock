@@ -36,6 +36,7 @@
 
     <modules>
         <module>lock-core</module>
+        <module>lock-redisson</module>
     </modules>
 
     <properties>
@@ -48,6 +49,8 @@
         <!-- Spring 编译期基线：仅 starter 模块编译期借用，provided 不传递，运行期由应用方 classpath 决定 -->
         <spring-boot.version>3.3.5</spring-boot.version>
         <spring-framework.version>6.1.14</spring-framework.version>
+        <!-- Redisson 基线版本：兼容 Spring Boot 3.x（jakarta），调用方可通过自身 dependencyManagement 覆盖 -->
+        <redisson.version>3.37.0</redisson.version>
         <aspectj.version>1.9.22</aspectj.version>
         <assertj.version>3.26.3</assertj.version>
         <logback.version>1.5.38</logback.version>
@@ -60,6 +63,15 @@
         <maven-gpg-plugin.version>3.2.7</maven-gpg-plugin.version>
         <gpg.keyname>2A84970300D0173FDF4218EA7553EEA07D1736A8</gpg.keyname>
     </properties>
+
+    <dependencies>
+        <!-- 可选注解库：所有子模块共享，编译期可见，不传递给调用方 -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
 
     <dependencyManagement>
         <dependencies>
@@ -94,6 +106,12 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-autoconfigure</artifactId>
                 <version>${spring-boot.version}</version>
+            </dependency>
+            <!-- Redisson 核心包基线版本：lock-redisson 编译期引用 API（provided 不传递），运行期由调用方 starter 提供 -->
+            <dependency>
+                <groupId>org.redisson</groupId>
+                <artifactId>redisson</artifactId>
+                <version>${redisson.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.aspectj</groupId>
