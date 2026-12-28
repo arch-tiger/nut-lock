@@ -5,7 +5,7 @@
 ## 核心规则
 
 - `@NutLock` 标注在方法上，运行期保留；`value()` 为 `@NutLock.Item` 数组，声明顺序即锁获取顺序，一项为单锁、多项为联锁。
-- `@NutLock.Item` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName` 指定锁参数对象的方法入参名。
+- `@NutLock.Item` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName` 指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或 `#<index>` 形参索引（如 `#0`，不依赖编译形参名）。
 - `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
 - `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`expire` 可为 null，执行端与 `<= 0` 一样按全局默认过期时间处理。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长及为 null 的 `expire` 回退全局默认后获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
@@ -21,7 +21,7 @@
 
 - JDK 17 及以上
 - Maven 构建
-- 使用 `NutLockMethodResolver` 的业务模块需开启 `-parameters` 编译参数，使运行期可按 `paramName` 读取方法形参名
+- 使用 `NutLockMethodResolver` 的业务模块：`paramName` 写形参名时需开启 `-parameters` 编译参数；改用 `#<index>` 索引则不依赖该参数
 
 ## 模块结构
 
@@ -156,7 +156,7 @@ NutLockMethodResolver.resolve(acquirer, defaults, method, args)
 
 - 锁参数对象独立于领域实体，字段按锁需要定义，可嵌套值对象；用 `record` 或不可变类，不用 `Map<String, Object>`；一个锁定义的 `T` 固定。
 - `KeyCalculator` 为纯函数，只读锁参数字段，返回单锁 key 片段（按顺序拼接）；不查库、不调远程、不读 Spring 上下文；空列表、`null`、空片段视为配置错误。
-- `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的类型，`paramName` 必填且对应方法入参、类型可赋给 `T`；`value()` 至少一项。
+- `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的类型，`paramName` 必填，为对应方法入参的形参名（需 `-parameters`）或 `#<index>` 索引，类型可赋给 `T`；`value()` 至少一项。
 - `timeout` / `expire` 为 0 或负数均走全局默认。
 
 后端实现见 `lock-redisson` 与 `lock-curator`，`lock-spring-boot-starter` 按配置装配 `LockAcquirer`。

@@ -41,7 +41,7 @@ public @interface NutLock {
         Class<? extends LockDefinition<?>> definition();
 
         /**
-         * 传给锁键计算器的参数名，对应方法入参
+         * 传给锁键计算器的参数定位：形参名（需 -parameters）或 {@code #<index>} 形参索引
          */
         String paramName();
     }

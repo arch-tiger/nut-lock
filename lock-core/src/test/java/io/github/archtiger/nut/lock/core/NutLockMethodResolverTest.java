@@ -202,6 +202,29 @@ class NutLockMethodResolverTest {
                 .isEqualTo(Duration.ofMillis(LockConstant.DEFAULT_TIMEOUT));
     }
 
+    @Test
+    void 索引形式paramName取对应实参() throws NoSuchMethodException {
+        Method method = method("byIndex", String.class, String.class);
+        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"cmd", "o1"}).run(() -> "o1");
+        assertThat(requests.get(0).identities()).containsExactly(new LockIdentity("order", List.of("o1")));
+    }
+
+    @Test
+    void 索引越界时报错() throws NoSuchMethodException {
+        Method method = method("indexOutOfBounds", String.class);
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("out of bounds");
+    }
+
+    @Test
+    void paramName格式非法时报错() throws NoSuchMethodException {
+        Method method = method("badFormat", String.class);
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("valid Java identifier");
+    }
+
     private static Method method(String name, Class<?>... paramTypes) throws NoSuchMethodException {
         return Target.class.getDeclaredMethod(name, paramTypes);
     }
@@ -277,6 +300,21 @@ class NutLockMethodResolverTest {
         }
 
         String plain(String orderId) {
+            return orderId;
+        }
+
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#1")})
+        String byIndex(String cmd, String orderId) {
+            return orderId;
+        }
+
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#5")})
+        String indexOutOfBounds(String orderId) {
+            return orderId;
+        }
+
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#abc")})
+        String badFormat(String orderId) {
             return orderId;
         }
     }

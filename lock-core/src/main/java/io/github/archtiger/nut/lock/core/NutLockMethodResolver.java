@@ -2,13 +2,12 @@ package io.github.archtiger.nut.lock.core;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
-import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
+import io.github.archtiger.nut.lock.core.internal.utils.MethodParamResolver;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.Parameter;
 import java.time.Duration;
 import java.util.Objects;
 
@@ -108,30 +107,14 @@ public final class NutLockMethodResolver {
     }
 
     /**
-     * 按形参名从方法实参中定位锁参数对象。
+     * 按形参名或索引从方法实参中定位锁参数对象。
      *
-     * @param paramName 锁参数对应的方法形参名
+     * @param paramName 锁参数对应的方法形参名或 {@code #<index>} 索引
      * @param method    声明 {@link NutLock} 的方法
      * @param args      方法实参，与形参顺序一致
      * @return 锁参数对象
      */
     private static Object resolveParam(String paramName, Method method, Object[] args) {
-        StringUtil.requireNonBlank(paramName, "paramName must not be blank");
-        Parameter[] parameters = method.getParameters();
-        for (Parameter parameter : parameters) {
-            if (!parameter.isNamePresent()) {
-                throw new IllegalStateException("Method parameter names require -parameters: " + method);
-            }
-        }
-        for (int i = 0; i < parameters.length; i++) {
-            if (paramName.equals(parameters[i].getName())) {
-                Object param = args[i];
-                if (param == null) {
-                    throw new IllegalArgumentException("Lock param must not be null: " + paramName);
-                }
-                return param;
-            }
-        }
-        throw new IllegalArgumentException("Cannot find parameter '" + paramName + "' on method " + method);
+        return MethodParamResolver.resolve(paramName, method, args);
     }
 }
