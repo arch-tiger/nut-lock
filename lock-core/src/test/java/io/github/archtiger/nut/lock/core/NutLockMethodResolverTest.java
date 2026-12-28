@@ -303,12 +303,12 @@ class NutLockMethodResolverTest {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#1")})
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "1")})
         String byIndex(String cmd, String orderId) {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#5")})
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "5")})
         String indexOutOfBounds(String orderId) {
             return orderId;
         }
