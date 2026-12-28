@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.core;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
@@ -114,10 +115,11 @@ class NutLockMethodResolverTest {
     }
 
     @Test
-    void 缺省时长取全局默认值且透传null过期() throws NoSuchMethodException {
+    void 缺省时长取全局默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
         NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).properties()).isEqualTo(DEFAULTS);
+        assertThat(requests.get(0).properties())
+                .isEqualTo(new LockProperties(DEFAULTS.timeout(), Duration.ofMillis(LockConstant.DEFAULT_EXPIRE)));
     }
 
     @Test
@@ -177,19 +179,27 @@ class NutLockMethodResolverTest {
     }
 
     @Test
-    void timeout为负数时报错() throws NoSuchMethodException {
+    void timeout为负数时使用全局默认超时() throws NoSuchMethodException {
         Method method = method("negativeTimeout", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("timeout must not be negative");
+        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
     }
 
     @Test
-    void expire为负数时报错() throws NoSuchMethodException {
+    void expire为负数时使用全局默认过期() throws NoSuchMethodException {
         Method method = method("negativeExpire", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("expire must not be negative");
+        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).properties().expire())
+                .isEqualTo(Duration.ofMillis(LockConstant.DEFAULT_EXPIRE));
+    }
+
+    @Test
+    void 默认超时为null时使用默认超时() throws NoSuchMethodException {
+        Method method = method("single", String.class);
+        NutLockMethodResolver.resolve(acquirer, new LockProperties(null, null), method, new Object[]{"o1"})
+                .run(() -> "o1");
+        assertThat(requests.get(0).properties().timeout())
+                .isEqualTo(Duration.ofMillis(LockConstant.DEFAULT_TIMEOUT));
     }
 
     private static Method method(String name, Class<?>... paramTypes) throws NoSuchMethodException {

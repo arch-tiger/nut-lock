@@ -184,6 +184,11 @@ class InMemoryLockAcquirerTest {
         assertDefaultExpireUsed(new InMemoryLockAcquirer(), Duration.ofMillis(-1));
     }
 
+    @Test
+    void 过期时间为null时使用默认过期() throws Exception {
+        assertDefaultExpireUsed(new InMemoryLockAcquirer(), null);
+    }
+
     private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, Duration timeout) throws Exception {
         CountDownLatch held = new CountDownLatch(1);
         CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> {

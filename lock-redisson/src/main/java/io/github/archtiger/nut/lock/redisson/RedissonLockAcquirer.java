@@ -1,6 +1,7 @@
 package io.github.archtiger.nut.lock.redisson;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -14,7 +15,7 @@ import org.redisson.api.RedissonClient;
 /**
  * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock，联锁用 getMultiLock。
  * <p>
- * expire 为 null 时不传 leaseTime，交 Redisson watchdog 自动续期；
+ * expire 为 null 或非正数时按默认过期时间释放；
  * timeout 作为 tryLock 的等待时间，超时未获取抛异常。
  *
  * @author LiXin
@@ -32,15 +33,7 @@ public class RedissonLockAcquirer implements LockAcquirer {
     public DistributedLock acquire(LockRequest request) {
         RLock lock = request.isMultiLock() ? multiLock(request) : singleLock(request);
         LockProperties properties = request.properties();
-        long waitMillis = properties.timeout().toMillis();
-        if (waitMillis <= 0) {
-            waitMillis = LockConstant.DEFAULT_TIMEOUT;
-        }
-        Long leaseMillis = properties.expire() == null ? null : properties.expire().toMillis();
-        if (leaseMillis != null && leaseMillis <= 0) {
-            leaseMillis = LockConstant.DEFAULT_EXPIRE;
-        }
-        boolean acquired = tryAcquire(lock, waitMillis, leaseMillis);
+        boolean acquired = tryAcquire(lock, LockTimeUtil.timeout(properties), LockTimeUtil.expire(properties));
         if (!acquired) {
             throw new IllegalStateException("Lock acquire timed out: " + describe(request));
         }
@@ -66,14 +59,10 @@ public class RedissonLockAcquirer implements LockAcquirer {
     }
 
     /**
-     * 带超时尝试获取；leaseMillis 为 null 时走 watchdog 自动续期，否则按指定过期时间释放。
-     * 等待期间被中断时恢复中断标志并抛出异常。
+     * 带超时与过期时间尝试获取；等待期间被中断时恢复中断标志并抛出异常。
      */
-    private boolean tryAcquire(RLock lock, long waitMillis, Long leaseMillis) {
+    private boolean tryAcquire(RLock lock, long waitMillis, long leaseMillis) {
         try {
-            if (leaseMillis == null) {
-                return lock.tryLock(waitMillis, LockConstant.TIME_UNIT);
-            }
             return lock.tryLock(waitMillis, leaseMillis, LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

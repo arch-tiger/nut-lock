@@ -1,6 +1,7 @@
 package io.github.archtiger.nut.lock.curator;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
@@ -43,13 +44,9 @@ public class CuratorLockAcquirer implements LockAcquirer {
         InterProcessLock lock = locks.size() == 1 ? locks.get(0) : new InterProcessMultiLock(locks);
         String identity = describe(request);
 
-        long timeout = request.properties().timeout().toMillis();
-        if (timeout <= 0) {
-            timeout = LockConstant.DEFAULT_TIMEOUT;
-        }
         boolean acquired;
         try {
-            acquired = lock.acquire(timeout, LockConstant.TIME_UNIT);
+            acquired = lock.acquire(LockTimeUtil.timeout(request.properties()), LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);

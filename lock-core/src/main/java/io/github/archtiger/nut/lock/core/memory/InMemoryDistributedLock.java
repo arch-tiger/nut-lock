@@ -21,8 +21,8 @@ public class InMemoryDistributedLock implements DistributedLock {
     private final String identity;
     private volatile List<Lease> held;
 
-    public InMemoryDistributedLock(InMemoryLockAcquirer acquirer, List<Lease> held, List<String> keys,
-                                   long leaseNanos, String identity) {
+    InMemoryDistributedLock(InMemoryLockAcquirer acquirer, List<Lease> held, List<String> keys,
+                            long leaseNanos, String identity) {
         this.acquirer = acquirer;
         this.held = List.copyOf(held);
         this.keys = List.copyOf(keys);

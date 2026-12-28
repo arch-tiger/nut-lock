@@ -1,6 +1,7 @@
 package io.github.archtiger.nut.lock.core;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
@@ -29,7 +30,7 @@ public final class NutLockMethodResolver {
      * 按方法入参解析 {@link NutLock} / {@link NutLock.Item}，校验注解声明并组装加锁构建器。
      *
      * @param acquirer 后端获取锁 SPI
-     * @param defaults 全局默认锁属性，timeout 非 null，expire 可为 null
+     * @param defaults 全局默认锁属性，timeout 与 expire 可为 null
      * @param method   声明 {@link NutLock} 的方法
      * @param args     方法实参，与形参顺序一致
      * @return 已收集锁定义、锁参数与属性的构建器，由调用方调用其 run / runWithoutResult 执行
@@ -38,7 +39,6 @@ public final class NutLockMethodResolver {
                                                   Method method, Object[] args) {
         Objects.requireNonNull(acquirer, "acquirer must not be null");
         Objects.requireNonNull(defaults, "defaults must not be null");
-        Objects.requireNonNull(defaults.timeout(), "defaults.timeout must not be null");
         Objects.requireNonNull(method, "method must not be null");
         Objects.requireNonNull(args, "args must not be null");
 
@@ -62,24 +62,18 @@ public final class NutLockMethodResolver {
     }
 
     /**
-     * 合并注解时长与全局默认值，注解值大于 0 时覆盖默认值。
+     * 合并注解时长与全局默认值，注解值大于 0 时覆盖默认值，否则回退全局默认时长。
      *
      * @param annotation 方法上的锁注解
      * @param defaults   全局默认锁属性
      * @return 最终锁属性
      */
     private static LockProperties resolveProperties(NutLock annotation, LockProperties defaults) {
-        long timeout = annotation.timeout();
-        long expire = annotation.expire();
-        if (timeout < 0) {
-            throw new IllegalArgumentException("timeout must not be negative: " + timeout);
-        }
-        if (expire < 0) {
-            throw new IllegalArgumentException("expire must not be negative: " + expire);
-        }
+        long timeout = annotation.timeout() > 0 ? annotation.timeout() : LockTimeUtil.timeout(defaults);
+        long expire = annotation.expire() > 0 ? annotation.expire() : LockTimeUtil.expire(defaults);
         return new LockProperties(
-                timeout > 0 ? Duration.of(timeout, LockConstant.TIME_UNIT.toChronoUnit()) : defaults.timeout(),
-                expire > 0 ? Duration.of(expire, LockConstant.TIME_UNIT.toChronoUnit()) : defaults.expire()
+                Duration.of(timeout, LockConstant.TIME_UNIT.toChronoUnit()),
+                Duration.of(expire, LockConstant.TIME_UNIT.toChronoUnit())
         );
     }
 

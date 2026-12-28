@@ -13,7 +13,7 @@
 - `NutLock` / `NutLock.Item`：方法级注解，`@NutLock.value()` 收集 `@NutLock.Item` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
 - `NutLockMethodResolver`：注解解析入口，按 `paramName` 匹配方法实参、通过 `LockDefinition.get()` 取锁定义实例并解析 `LockProperties`，返回 `NutLockTemplate.Builder`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表），由注解解析后产出；key 片段的拼接与压缩由后端实现自行决定。
-- `LockProperties`：超时与过期属性，`Duration` 类型；`expire` 可为 null，由后端默认机制兜底。
+- `LockProperties`：超时与过期属性，`Duration` 类型；`expire` 可为 null，执行端按默认过期时间处理。
 - `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
 
 ## 三、注解默认值约定
@@ -22,7 +22,7 @@
 
 - 运行期判定统一用 `<= 0`，不用 `== -1`。
 - 原因：时长类参数的合法语义是正数毫秒；`0` 与负数均无业务意义，统一收归"走全局默认"，避免哨兵值割裂。
-- `NutLockMethodResolver` 构造 `LockProperties` 时先判 `<= 0` 再取调用方传入的全局默认值填充，后端拿到的已是最终值。
+- `NutLockMethodResolver` 对注解时长仅取正数，非正数交给 `LockTimeUtil` 回退全局默认时长；执行端同样经 `LockTimeUtil` 兜底。
 
 > 注：默认值语义属于对外行为契约，本规范只解释实现侧如何判定；契约正文以 `README.md` 为准。
 
@@ -32,5 +32,5 @@
 
 ## 五、空值约定
 
-- `LockProperties.expire` 允许为 null，表达"由后端默认机制维持并兜底释放"；`timeout` 不允许为 null。
-- 后端模块消费时对 `expire == null` 走兜底分支，不抛异常。
+- `LockProperties.timeout` 与 `expire` 均允许为 null，解析端与执行端统一回退默认时长。
+- 后端执行端对 `expire == null` 及 `<= 0` 的时长统一回退全局默认常量，不抛异常。

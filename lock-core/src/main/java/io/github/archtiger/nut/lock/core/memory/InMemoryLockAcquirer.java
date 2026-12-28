@@ -1,6 +1,7 @@
 package io.github.archtiger.nut.lock.core.memory;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -30,16 +31,8 @@ public class InMemoryLockAcquirer implements LockAcquirer {
     public DistributedLock acquire(LockRequest request) {
         List<String> keys = request.identities().stream().map(this::toCompressedKey).toList();
         LockProperties properties = request.properties();
-        long timeout = properties.timeout().toMillis();
-        if (timeout <= 0) {
-            timeout = LockConstant.DEFAULT_TIMEOUT;
-        }
-        Long expire = properties.expire() == null ? null : properties.expire().toMillis();
-        if (expire != null && expire <= 0) {
-            expire = LockConstant.DEFAULT_EXPIRE;
-        }
-        long waitNanos = LockConstant.TIME_UNIT.toNanos(timeout);
-        long leaseNanos = expire == null ? Long.MAX_VALUE : LockConstant.TIME_UNIT.toNanos(expire);
+        long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(properties));
+        long leaseNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.expire(properties));
         String identity = describe(request);
         List<Lease> held = acquireBlocking(keys, waitNanos, leaseNanos);
         if (held == null) {
@@ -63,7 +56,7 @@ public class InMemoryLockAcquirer implements LockAcquirer {
      *
      * @param keys       压缩 key 列表
      * @param waitNanos  获取等待时长（纳秒）
-     * @param leaseNanos 固定租期（纳秒），Long.MAX_VALUE 表示不过期
+     * @param leaseNanos 固定租期（纳秒）
      * @return 已获取的租期列表；超时返回 null
      * @throws InterruptedException 等待期间被中断
      */

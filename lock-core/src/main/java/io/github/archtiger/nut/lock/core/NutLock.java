@@ -25,7 +25,7 @@ public @interface NutLock {
     long timeout() default 0;
 
     /**
-     * 锁的过期时间（毫秒），缺省 0 表示由后端默认机制维持并兜底释放
+     * 锁的过期时间（毫秒），缺省 0 表示使用全局默认过期时间
      */
     long expire() default 0;
 
