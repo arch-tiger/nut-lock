@@ -12,12 +12,12 @@ import java.util.regex.Pattern;
  * @author LiXin
  * @since 2026/12/29
  */
-public final class MethodParamResolver {
+public final class MethodParamUtil {
 
     private static final Pattern INDEX = Pattern.compile("^\\d+$");
     private static final Pattern IDENTIFIER = Pattern.compile("^[a-zA-Z_$][a-zA-Z0-9_$]*$");
 
-    private MethodParamResolver() {
+    private MethodParamUtil() {
     }
 
     /**

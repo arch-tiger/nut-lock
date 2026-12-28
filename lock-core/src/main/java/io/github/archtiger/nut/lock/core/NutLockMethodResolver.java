@@ -2,7 +2,7 @@ package io.github.archtiger.nut.lock.core;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
-import io.github.archtiger.nut.lock.core.internal.utils.MethodParamResolver;
+import io.github.archtiger.nut.lock.core.internal.utils.MethodParamUtil;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
@@ -115,6 +115,6 @@ public final class NutLockMethodResolver {
      * @return 锁参数对象
      */
     private static Object resolveParam(String paramName, Method method, Object[] args) {
-        return MethodParamResolver.resolve(paramName, method, args);
+        return MethodParamUtil.resolve(paramName, method, args);
     }
 }
