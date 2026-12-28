@@ -12,6 +12,11 @@
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@NutLock.Item` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由调用方调用其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；实例由应用通过 `LockDefinition.register(...)` 预先注册。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的 `LockAcquirer` Bean；`memory` 为进程内默认实现，仅当前 JVM 互斥，不跨实例；所选后端模块未引入时启动报错提示依赖。`NutLockTemplate` 不注册为 Bean。
 
+## 设计取舍
+
+- **不提供自动续期**：锁过期时间固定，不实现 watchdog 自动续期。长事务请显式设置足够长的 `expire`（如数小时），并由 `try-with-resources` 在正常与异常路径统一释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
+- **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyCalculator` 纯 Java 方法，保证 key 逻辑可跳转、可单测、可 code review，避免 SpEL 上下文约定膨胀与腐化。
+
 ## 环境要求
 
 - JDK 17 及以上
