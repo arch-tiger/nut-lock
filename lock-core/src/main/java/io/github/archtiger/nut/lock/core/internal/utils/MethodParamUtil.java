@@ -70,13 +70,12 @@ public final class MethodParamUtil {
 
     private static Object resolveByName(String paramName, Method method, Object[] args) {
         Parameter[] parameters = method.getParameters();
-        for (Parameter parameter : parameters) {
+        for (int i = 0; i < parameters.length; i++) {
+            Parameter parameter = parameters[i];
             if (!parameter.isNamePresent()) {
                 throw new IllegalStateException("Method parameter names require -parameters: " + method);
             }
-        }
-        for (int i = 0; i < parameters.length; i++) {
-            if (paramName.equals(parameters[i].getName())) {
+            if (paramName.equals(parameter.getName())) {
                 Object param = args[i];
                 if (param == null) {
                     throw new IllegalArgumentException("Lock param must not be null: " + paramName);
