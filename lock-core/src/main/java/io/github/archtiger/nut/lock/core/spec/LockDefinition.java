@@ -12,7 +12,7 @@ package io.github.archtiger.nut.lock.core.spec;
  *
  * @param <T> 锁键计算所依据的业务对象类型
  * @author LiXin
- * @date 2026/12/28
+ * @since 2026/12/28
  */
 public interface LockDefinition<T> {
     /**

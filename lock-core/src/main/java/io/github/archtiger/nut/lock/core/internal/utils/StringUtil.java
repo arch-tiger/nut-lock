@@ -8,10 +8,10 @@ import java.util.HexFormat;
 import java.util.Objects;
 
 /**
- * 锁相关字符串参数的内部校验与压缩工具。
+ * 锁相关字符串参数的内部校验与摘要工具。
  *
  * @author LiXin
- * @date 2026/12/28
+ * @since 2026/12/28
  */
 public final class StringUtil {
     private static final LongTupleHashFunction XXH3_128 = LongTupleHashFunction.xx128();
@@ -28,8 +28,7 @@ public final class StringUtil {
      * @return 原字符串
      */
     public static String requireNonBlank(String value, String message) {
-        Objects.requireNonNull(value, message);
-        if (value.isBlank()) {
+        if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(message);
         }
         return value;
@@ -43,18 +42,17 @@ public final class StringUtil {
      * @return 原字符串
      */
     public static String requireNonEmpty(String value, String message) {
-        Objects.requireNonNull(value, message);
-        if (value.isEmpty()) {
+        if (value == null || value.isEmpty()) {
             throw new IllegalArgumentException(message);
         }
         return value;
     }
 
     /**
-     * 将字符串压缩为定长标识，内部采用 XXH3-128 哈希，输出 32 位小写十六进制串。
+     * 将字符串哈希为定长标识，内部采用 XXH3-128，输出 32 个小写十六进制字符（128 bit）。
      *
-     * @param value 待压缩字符串，按 UTF-8 编码参与计算
-     * @return 定长压缩结果，该过程不可逆
+     * @param value 待哈希字符串，按 UTF-8 编码参与计算
+     * @return 定长哈希摘要，该过程不可逆
      */
     public static String compress(String value) {
         Objects.requireNonNull(value, "value must not be null");

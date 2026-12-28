@@ -18,7 +18,9 @@ import java.util.Objects;
  * @param <T>         锁键计算所依据的业务对象类型
  * @param description 锁规格的文字说明
  * @param namespace   锁命名空间，用于隔离不同业务域
- * @param calculator  从业务对象推导该命名空间下的锁键列表
+ * @param calculator  从业务对象推导该命名空间下的锁键片段列表
+ * @author LiXin
+ * @since 2026/12/28
  */
 public record LockSpec<T>(
         String description,

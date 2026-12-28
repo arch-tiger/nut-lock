@@ -1,10 +1,10 @@
 package io.github.archtiger.nut.lock.core;
 
 /**
+ * 锁模板占位类，暂未实现。
  *
- * @author : LiXin
- * @description : 这里填写类的作用描述
- * @date : 2026/12/28 10:50
+ * @author LiXin
+ * @since 2026/12/28
  */
 public class NutLockTemplate {
 }

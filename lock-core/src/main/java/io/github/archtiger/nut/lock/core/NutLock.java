@@ -6,7 +6,7 @@ import java.lang.annotation.*;
  * 方法级分布式锁注解，通过锁项数组声明单锁或联锁。
  *
  * @author LiXin
- * @date 2026/12/28
+ * @since 2026/12/28
  */
 @Documented
 @Target(ElementType.METHOD)

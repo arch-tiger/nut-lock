@@ -7,16 +7,16 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
 /**
- * 单个锁项声明，指定锁定义枚举类型与锁参数对象的方法入参名。
+ * 单个锁项声明，指定锁定义类型与锁参数对象的方法入参名。
  *
  * @author LiXin
- * @date 2026/12/28
+ * @since 2026/12/28
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 public @interface LockItem {
     /**
-     * 锁定义枚举类型，包含 namespace 与 key 计算规则
+     * 锁定义类型，提供锁规格（含 namespace 与锁键计算规则）
      */
     Class<? extends LockDefinition<?>> definition();
 
