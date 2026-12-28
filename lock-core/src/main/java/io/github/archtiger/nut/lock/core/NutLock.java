@@ -1,5 +1,7 @@
 package io.github.archtiger.nut.lock.core;
 
+import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+
 import java.lang.annotation.*;
 
 /**
@@ -15,7 +17,7 @@ public @interface NutLock {
     /**
      * 锁项数组，声明顺序即获取顺序
      */
-    LockItem[] value();
+    Item[] value();
 
     /**
      * 获取锁的超时时间（毫秒），缺省 0 表示使用全局默认
@@ -27,4 +29,20 @@ public @interface NutLock {
      */
     long expire() default 0;
 
+    /**
+     * 单个锁项声明，指定锁定义类型与锁参数对象的方法入参名。
+     */
+    @Documented
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface Item {
+        /**
+         * 锁定义类型，提供锁规格（含 namespace 与锁键计算规则）
+         */
+        Class<? extends LockDefinition<?>> definition();
+
+        /**
+         * 传给锁键计算器的参数名，对应方法入参
+         */
+        String paramName();
+    }
 }

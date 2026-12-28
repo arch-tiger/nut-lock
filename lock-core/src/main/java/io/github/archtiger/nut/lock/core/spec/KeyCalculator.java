@@ -9,7 +9,7 @@ import java.util.Objects;
  * 单把锁的 key 片段计算器，返回片段按序拼接为 key 后与 namespace 组成 LockKey。
  * <p>
  * 返回的 {@code List<String>} 是<b>单把锁</b>的 key 片段，不是多把锁；
- * 多把锁通过 {@code @NutLock} 的多个 {@code @LockItem} 声明。
+ * 多把锁通过 {@code @NutLock} 的多个 {@code @NutLock.Item} 声明。
  * 空列表、{@code null} 元素、空串视为配置错误。
  *
  * @param <T> 锁键计算所依据的业务对象类型

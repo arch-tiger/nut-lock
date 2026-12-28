@@ -4,13 +4,14 @@
 
 ## 一、职责边界
 
-- `lock-base` 只放契约与不可变数据类型，不含后端实现（Redis / ZooKeeper 的加锁逻辑在各自后端模块）。
-- 注解只表达加锁声明，获取 Redisson / ZooKeeper 锁与 try-catch 加解锁模板由后端模块承担，设计动机见 [设计规范](../设计规范.md)。
+- `lock-base` 只放契约、不可变数据类型与注解解析入口，不含后端实现（Redis / ZooKeeper 的加锁逻辑在各自后端模块）。
+- 注解只表达加锁声明，`NutLockMethodResolver` 收集注解并返回 `NutLockTemplate.Builder`，由调用方触发模板编排，后端实现负责实际获取与释放，设计动机见 [设计规范](../设计规范.md)。
 - 后端模块依赖本模块暴露的类型，不反向依赖。
 
 ## 二、类型关系
 
-- `NutLock`：方法级注解，声明一次加锁所需的命名空间、锁键、超时、过期与联锁开关；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
+- `NutLock` / `NutLock.Item`：方法级注解，`@NutLock.value()` 收集 `@NutLock.Item` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
+- `NutLockMethodResolver`：注解解析入口，按 `paramName` 匹配方法实参、通过 `LockDefinition.get()` 取锁定义实例并解析 `LockProperties`，返回 `NutLockTemplate.Builder`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表），由注解解析后产出；key 片段的拼接与压缩由后端实现自行决定。
 - `LockProperties`：超时与过期属性，`Duration` 类型；`expire` 可为 null，由后端默认机制兜底。
 - `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
@@ -21,7 +22,7 @@
 
 - 运行期判定统一用 `<= 0`，不用 `== -1`。
 - 原因：时长类参数的合法语义是正数毫秒；`0` 与负数均无业务意义，统一收归"走全局默认"，避免哨兵值割裂。
-- 后端模块在拿到注解值后，先判 `<= 0` 再取全局配置填充。
+- `NutLockMethodResolver` 构造 `LockProperties` 时先判 `<= 0` 再取调用方传入的全局默认值填充，后端拿到的已是最终值。
 
 > 注：默认值语义属于对外行为契约，本规范只解释实现侧如何判定；契约正文以 `README.md` 为准。
 

@@ -4,18 +4,19 @@
 
 ## 核心规则
 
-- `@NutLock` 标注在方法上，运行期保留。
-- `lock` 指定实现 `LockDefinition` 的枚举类型（含 namespace 与 key 计算规则），`param` 指定锁参数对象的方法入参名。
-- `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认。
-- `multiLock` 为分布式锁联锁开关，缺省 `false`（不启用联锁，单锁）；`true` 启用联锁，将关联的多把锁作为一个整体加解锁。
+- `@NutLock` 标注在方法上，运行期保留；`value()` 为 `@NutLock.Item` 数组，声明顺序即锁获取顺序，一项为单锁、多项为联锁。
+- `@NutLock.Item` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName` 指定锁参数对象的方法入参名。
+- `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定，负数报错。
 - `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`expire` 可为 null，由后端默认机制维持并兜底释放。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`（`LockProperties` 已是全局默认填充后的最终值），获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
+- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@NutLock.Item` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由调用方调用其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；实例由应用通过 `LockDefinition.register(...)` 预先注册。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis` 或 `zookeeper`）条件装配对应的 `LockAcquirer` Bean；所选后端模块未引入时启动报错提示依赖。`NutLockTemplate` 不注册为 Bean。
 
 ## 环境要求
 
 - JDK 17 及以上
 - Maven 构建
+- 使用 `NutLockMethodResolver` 的业务模块需开启 `-parameters` 编译参数，使运行期可按 `paramName` 读取方法形参名
 
 ## 模块结构
 
@@ -29,7 +30,7 @@ nut-lock
 
 ## 快速上手
 
-推荐以**独立的锁参数对象**承载锁键计算所需字段：参数对象与领域实体分离，按锁需要嵌套值对象，用 `record` 保证不可变；枚举按领域划分并绑定 `LockSpec<T>`，注解只引用枚举值与方法入参名。
+推荐以**独立的锁参数对象**承载锁键计算所需字段：参数对象与领域实体分离，按锁需要嵌套值对象，用 `record` 保证不可变；锁定义实现 `LockDefinition<T>` 提供锁规格，注解只引用锁定义类型与方法入参名。
 
 ### 1. 定义锁参数对象
 
@@ -66,56 +67,39 @@ public record CreateOrderStockLockParam(
 ) {}
 ```
 
-### 2. 定义锁定义枚举
+### 2. 定义并注册锁定义类型
+
+实现 `LockDefinition<T>`，并通过 `LockDefinition.register(...)` 预先注册无状态单例实例：
 
 ```java
-public enum OrderLock implements LockDefinition<OrderLockParam, OrderLock> {
-
-    CREATE(LockSpec.<OrderLockParam>builder()
-            .description("创建订单")
-            .namespace("order")
-            .calculator(p -> KeyCalculator.keys(p.user().tenantId(), p.order().orderId()))
-            .build()),
-
-    CANCEL(LockSpec.<OrderLockParam>builder()
-            .description("取消订单")
-            .namespace("order")
-            .calculator(p -> KeyCalculator.keys(p.user().tenantId(), p.order().orderId()))
-            .build());
-
-    private final LockSpec<OrderLockParam> spec;
-
-    OrderLock(LockSpec<OrderLockParam> spec) {
-        this.spec = spec;
-    }
+public final class OrderCreateLock implements LockDefinition<OrderLockParam> {
 
     @Override
     public LockSpec<OrderLockParam> spec() {
-        return spec;
+        return LockSpec.<OrderLockParam>builder()
+                .description("创建订单")
+                .namespace("order")
+                .calculator(p -> KeyCalculator.keys(p.user().tenantId(), p.order().orderId()));
     }
 }
 ```
 
 ```java
-public enum StockLock implements LockDefinition<StockLockParam, StockLock> {
-
-    DEDUCT(LockSpec.<StockLockParam>builder()
-            .description("库存扣减")
-            .namespace("stock")
-            .calculator(p -> KeyCalculator.keys(p.warehouse().warehouseId(), p.sku().skuId()))
-            .build());
-
-    private final LockSpec<StockLockParam> spec;
-
-    StockLock(LockSpec<StockLockParam> spec) {
-        this.spec = spec;
-    }
+public final class StockDeductLock implements LockDefinition<StockLockParam> {
 
     @Override
     public LockSpec<StockLockParam> spec() {
-        return spec;
+        return LockSpec.<StockLockParam>builder()
+                .description("库存扣减")
+                .namespace("stock")
+                .calculator(p -> KeyCalculator.keys(p.warehouse().warehouseId(), p.sku().skuId()));
     }
 }
+```
+
+```java
+LockDefinition.register(OrderCreateLock.class, () -> new OrderCreateLock());
+LockDefinition.register(StockDeductLock.class, () -> new StockDeductLock());
 ```
 
 ### 3. 在方法上声明锁
@@ -123,7 +107,9 @@ public enum StockLock implements LockDefinition<StockLockParam, StockLock> {
 单锁：
 
 ```java
-@NutLock(lock = OrderLock.CREATE, param = "orderLockParam")
+@NutLock({
+    @NutLock.Item(definition = OrderCreateLock.class, paramName = "orderLockParam")
+})
 public void createOrder(OrderCmd cmd, OrderLockParam orderLockParam) {
     // 业务处理
 }
@@ -132,9 +118,9 @@ public void createOrder(OrderCmd cmd, OrderLockParam orderLockParam) {
 联锁（声明顺序即获取顺序，释放逆序）：
 
 ```java
-@NutMultiLock({
-    @NutLock(lock = OrderLock.CREATE, param = "orderLockParam"),
-    @NutLock(lock = StockLock.DEDUCT, param = "stockLockParam")
+@NutLock({
+    @NutLock.Item(definition = OrderCreateLock.class, paramName = "orderLockParam"),
+    @NutLock.Item(definition = StockDeductLock.class, paramName = "stockLockParam")
 })
 public void createOrderWithStock(OrderCmd cmd,
                                  OrderLockParam orderLockParam,
@@ -146,18 +132,29 @@ public void createOrderWithStock(OrderCmd cmd,
 同一个锁定义在不同方法中可使用不同参数名，只要类型匹配 `T`：
 
 ```java
-@NutLock(lock = OrderLock.CREATE, param = "param")
+@NutLock({
+    @NutLock.Item(definition = OrderCreateLock.class, paramName = "param")
+})
 public void payOrder(OrderLockParam param) { ... }
 ```
 
-### 4. 约定
+### 4. 注解式调用
+
+```java
+NutLockMethodResolver.resolve(acquirer, defaults, method, args)
+        .run(() -> service.createOrder(cmd, orderLockParam));
+```
+
+`defaults` 为全局默认 `LockProperties`（`timeout` 非 null，`expire` 可为 null），注解 `timeout` / `expire` 大于 0 时覆盖对应默认值；无返回值业务调用 `runWithoutResult`。
+
+### 5. 约定
 
 - 锁参数对象独立于领域实体，字段按锁需要定义，可嵌套值对象；用 `record` 或不可变类，不用 `Map<String, Object>`；一个锁定义的 `T` 固定。
 - `KeyCalculator` 为纯函数，只读锁参数字段，返回单锁 key 片段（按顺序拼接）；不查库、不调远程、不读 Spring 上下文；空列表、`null`、空片段视为配置错误。
-- `lock` 必须是实现 `LockDefinition` 的枚举值，`param` 必填且对应方法入参、类型可赋给 `T`；`@NutLock` 与 `@NutMultiLock` 互斥，联锁至少两个锁定义。
-- `timeout`/`expire` 为 0 走全局默认，负数启动报错；联锁以 `@NutMultiLock` 组级值为准，嵌套 `@NutLock` 的忽略。
+- `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的类型，`paramName` 必填且对应方法入参、类型可赋给 `T`；`value()` 至少一项。
+- `timeout` / `expire` 为 0 走全局默认，负数报错。
 
-当前仓库仅提供 `lock-core` 契约与数据类型，后端加锁实现尚未发布。
+后端实现见 `lock-redisson` 与 `lock-curator`，`lock-spring-boot-starter` 按配置装配 `LockAcquirer`。
 
 ## 文档
 
