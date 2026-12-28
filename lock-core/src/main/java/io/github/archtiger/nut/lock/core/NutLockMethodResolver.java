@@ -99,12 +99,7 @@ public final class NutLockMethodResolver {
      * @return 已缓存的锁定义实例
      */
     private static LockDefinition<?> resolveDefinition(Class<? extends LockDefinition<?>> type) {
-        Objects.requireNonNull(type, "definition type must not be null");
-        LockDefinition<?> definition = LockDefinition.get(type);
-        if (definition == null) {
-            throw new IllegalStateException("LockDefinition is not registered: " + type.getName());
-        }
-        return definition;
+        return LockDefinition.getOrThrow(type);
     }
 
     /**
