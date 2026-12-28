@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.curator;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import org.apache.curator.framework.recipes.locks.InterProcessLock;
 import org.apache.curator.framework.recipes.locks.InterProcessMutex;
@@ -53,7 +54,7 @@ public class CuratorDistributedLock implements DistributedLock {
     @Override
     public boolean tryLock() {
         try {
-            return delegate.acquire(0, TimeUnit.MILLISECONDS);
+            return delegate.acquire(0, LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);

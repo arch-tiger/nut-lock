@@ -7,6 +7,8 @@ import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.LockSpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,9 +22,9 @@ import java.util.stream.Collectors;
  * 用法：
  * <pre>{@code
  * NutLockTemplate.with(lockAcquirer)
- *         .define(OrderLock.CREATE, orderLockParam)
- *         .define(StockLock.DEDUCT, stockLockParam)
- *         .properties(new LockProperties(timeout, expire))
+ *         .define(orderCreateLock, orderLockParam)
+ *         .define(stockDeductLock, stockLockParam)
+ *         .properties(properties)
  *         .runWithoutResult(() -> createOrderWithStock(cmd));
  * }</pre>
  *
@@ -30,6 +32,8 @@ import java.util.stream.Collectors;
  * @since 2026/12/28
  */
 public final class NutLockTemplate {
+
+    private static final Logger LOG = LoggerFactory.getLogger(NutLockTemplate.class);
 
     /**
      * 私有构造器：本类为静态入口工具，不可实例化。
@@ -68,7 +72,7 @@ public final class NutLockTemplate {
         /**
          * 定义一个锁及其参数对象，顺序即锁获取顺序。
          *
-         * @param definition 锁定义枚举
+         * @param definition 锁定义实例
          * @param param      锁参数对象，类型匹配 definition 的泛型 T
          * @param <T>        锁参数类型
          * @return 构建器自身
@@ -98,8 +102,7 @@ public final class NutLockTemplate {
          */
         public void runWithoutResult(Runnable action) {
             Objects.requireNonNull(action, "action must not be null");
-            LockRequest request = buildRequest();
-            try (DistributedLock lock = acquirer.acquire(request)) {
+            try (DistributedLock lock = acquire(buildRequest())) {
                 action.run();
             }
         }
@@ -113,10 +116,20 @@ public final class NutLockTemplate {
          */
         public <T> T run(Supplier<T> action) {
             Objects.requireNonNull(action, "action must not be null");
-            LockRequest request = buildRequest();
-            try (DistributedLock lock = acquirer.acquire(request)) {
+            try (DistributedLock lock = acquire(buildRequest())) {
                 return action.get();
             }
+        }
+
+        /**
+         * 输出锁的明文与压缩 key 后委托后端获取，便于加锁失败时定位。
+         *
+         * @param request 一次加锁请求
+         * @return 已获取的锁实例
+         */
+        private DistributedLock acquire(LockRequest request) {
+            LOG.info("Acquiring distributed lock: {}", acquirer.describe(request));
+            return acquirer.acquire(request);
         }
 
         /**

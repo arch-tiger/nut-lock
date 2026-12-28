@@ -8,7 +8,7 @@
     </parent>
     <artifactId>lock-redisson</artifactId>
     <name>Nut Lock Redisson</name>
-    <description>Redisson 后端实现：对接 RLock / RedissonMultiLock 执行加锁。</description>
+    <description>Redisson backend: acquires locks via RLock / RedissonMultiLock.</description>
 
     <dependencies>
         <dependency>

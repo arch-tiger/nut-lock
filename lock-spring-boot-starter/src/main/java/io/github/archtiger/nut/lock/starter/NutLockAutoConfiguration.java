@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.starter;
 
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
 import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
@@ -37,8 +38,8 @@ public class NutLockAutoConfiguration {
             requireModule(backend, REDISSON_ACQUIRER_CLASS, "lock-redisson");
         } else if (NutLockProperties.BACKEND_ZOOKEEPER.equals(backend)) {
             requireModule(backend, CURATOR_ACQUIRER_CLASS, "lock-curator");
-        } else {
-            throw new IllegalStateException("plant-zen.nut.lock.backend must be 'redis' or 'zookeeper', but was: " + backend);
+        } else if (!NutLockProperties.BACKEND_MEMORY.equals(backend)) {
+            throw new IllegalStateException("plant-zen.nut.lock.backend must be 'redis', 'zookeeper' or 'memory', but was: " + backend);
         }
     }
 
@@ -69,6 +70,17 @@ public class NutLockAutoConfiguration {
         @Bean
         LockAcquirer curatorLockAcquirer(ApplicationContext context) {
             return new CuratorLockAcquirer(context.getBean(CuratorFramework.class));
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(InMemoryLockAcquirer.class)
+    @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "memory")
+    static class MemoryConfiguration {
+
+        @Bean
+        LockAcquirer memoryLockAcquirer() {
+            return new InMemoryLockAcquirer();
         }
     }
 }

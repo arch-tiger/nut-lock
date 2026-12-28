@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.core;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
@@ -77,8 +78,8 @@ public final class NutLockMethodResolver {
             throw new IllegalArgumentException("expire must not be negative: " + expire);
         }
         return new LockProperties(
-                timeout > 0 ? Duration.ofMillis(timeout) : defaults.timeout(),
-                expire > 0 ? Duration.ofMillis(expire) : defaults.expire()
+                timeout > 0 ? Duration.of(timeout, LockConstant.TIME_UNIT.toChronoUnit()) : defaults.timeout(),
+                expire > 0 ? Duration.of(expire, LockConstant.TIME_UNIT.toChronoUnit()) : defaults.expire()
         );
     }
 

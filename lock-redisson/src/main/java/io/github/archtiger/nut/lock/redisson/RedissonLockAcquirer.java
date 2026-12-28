@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.redisson;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -9,7 +10,6 @@ import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
-import java.util.concurrent.TimeUnit;
 
 /**
  * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock，联锁用 getMultiLock。
@@ -33,7 +33,13 @@ public class RedissonLockAcquirer implements LockAcquirer {
         RLock lock = request.isMultiLock() ? multiLock(request) : singleLock(request);
         LockProperties properties = request.properties();
         long waitMillis = properties.timeout().toMillis();
+        if (waitMillis <= 0) {
+            waitMillis = LockConstant.DEFAULT_TIMEOUT;
+        }
         Long leaseMillis = properties.expire() == null ? null : properties.expire().toMillis();
+        if (leaseMillis != null && leaseMillis <= 0) {
+            leaseMillis = LockConstant.DEFAULT_EXPIRE;
+        }
         boolean acquired = tryAcquire(lock, waitMillis, leaseMillis);
         if (!acquired) {
             throw new IllegalStateException("Lock acquire timed out: " + describe(request));
@@ -66,9 +72,9 @@ public class RedissonLockAcquirer implements LockAcquirer {
     private boolean tryAcquire(RLock lock, long waitMillis, Long leaseMillis) {
         try {
             if (leaseMillis == null) {
-                return lock.tryLock(waitMillis, TimeUnit.MILLISECONDS);
+                return lock.tryLock(waitMillis, LockConstant.TIME_UNIT);
             }
-            return lock.tryLock(waitMillis, leaseMillis, TimeUnit.MILLISECONDS);
+            return lock.tryLock(waitMillis, leaseMillis, LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);

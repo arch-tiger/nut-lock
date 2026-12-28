@@ -8,7 +8,7 @@
     </parent>
     <artifactId>lock-curator</artifactId>
     <name>Nut Lock Curator</name>
-    <description>Curator 后端实现：对接 InterProcessMutex / InterProcessMultiLock 执行加锁。</description>
+    <description>Curator backend: acquires locks via InterProcessMutex / InterProcessMultiLock.</description>
 
     <dependencies>
         <dependency>

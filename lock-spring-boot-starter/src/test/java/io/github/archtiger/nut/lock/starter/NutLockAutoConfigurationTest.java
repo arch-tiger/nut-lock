@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.starter;
 
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
 import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
 import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
 import org.apache.curator.framework.CuratorFramework;
@@ -68,12 +69,19 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
+    void 选择memory时注册InMemoryLockAcquirer() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .run(context -> assertThat(context).hasSingleBean(InMemoryLockAcquirer.class));
+    }
+
+    @Test
     void backend取值非法时启动失败() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=mysql")
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("must be 'redis' or 'zookeeper'"));
+                        .hasMessageContaining("must be 'redis', 'zookeeper' or 'memory'"));
     }
 
     private static <T> T stub(Class<T> type) {

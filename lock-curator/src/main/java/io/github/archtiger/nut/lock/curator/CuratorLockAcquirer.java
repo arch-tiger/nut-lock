@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.curator;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
@@ -12,7 +13,6 @@ import org.apache.curator.framework.recipes.locks.InterProcessMutex;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 基于 Curator 的 LockAcquirer 实现：单锁用 InterProcessMutex，联锁用 InterProcessMultiLock。
@@ -43,9 +43,13 @@ public class CuratorLockAcquirer implements LockAcquirer {
         InterProcessLock lock = locks.size() == 1 ? locks.get(0) : new InterProcessMultiLock(locks);
         String identity = describe(request);
 
+        long timeout = request.properties().timeout().toMillis();
+        if (timeout <= 0) {
+            timeout = LockConstant.DEFAULT_TIMEOUT;
+        }
         boolean acquired;
         try {
-            acquired = lock.acquire(request.properties().timeout().toMillis(), TimeUnit.MILLISECONDS);
+            acquired = lock.acquire(timeout, LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);

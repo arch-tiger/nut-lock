@@ -10,7 +10,7 @@
 - `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`expire` 可为 null，由后端默认机制维持并兜底释放。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`（`LockProperties` 已是全局默认填充后的最终值），获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@NutLock.Item` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由调用方调用其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；实例由应用通过 `LockDefinition.register(...)` 预先注册。
-- `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis` 或 `zookeeper`）条件装配对应的 `LockAcquirer` Bean；所选后端模块未引入时启动报错提示依赖。`NutLockTemplate` 不注册为 Bean。
+- `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的 `LockAcquirer` Bean；`memory` 为进程内默认实现，仅当前 JVM 互斥，不跨实例；所选后端模块未引入时启动报错提示依赖。`NutLockTemplate` 不注册为 Bean。
 
 ## 环境要求
 
@@ -22,7 +22,7 @@
 
 ```text
 nut-lock
-├── lock-core                 # 注解、模型、SPI、LockAcquirer
+├── lock-core                 # 注解、模型、SPI、内存锁实现
 ├── lock-redisson             # 依赖 core + redisson
 ├── lock-curator              # 依赖 core + curator-framework
 └── lock-spring-boot-starter  # 可选，自动装配

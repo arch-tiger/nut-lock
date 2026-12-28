@@ -4,7 +4,7 @@
 
 ## 一、职责边界
 
-- `lock-base` 只放契约、不可变数据类型与注解解析入口，不含后端实现（Redis / ZooKeeper 的加锁逻辑在各自后端模块）。
+- `lock-base` 只放契约、不可变数据类型与注解解析入口；Redis / ZooKeeper 的加锁逻辑在各自后端模块，`core.memory` 提供进程内默认实现。
 - 注解只表达加锁声明，`NutLockMethodResolver` 收集注解并返回 `NutLockTemplate.Builder`，由调用方触发模板编排，后端实现负责实际获取与释放，设计动机见 [设计规范](../设计规范.md)。
 - 后端模块依赖本模块暴露的类型，不反向依赖。
 

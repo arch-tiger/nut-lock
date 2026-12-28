@@ -8,7 +8,7 @@
     </parent>
     <artifactId>lock-spring-boot-starter</artifactId>
     <name>Nut Lock Spring Boot Starter</name>
-    <description>Spring Boot 自动装配：按 plant-zen.nut.lock.backend 条件注册 LockAcquirer。</description>
+    <description>Spring Boot auto-configuration: registers LockAcquirer conditionally by plant-zen.nut.lock.backend.</description>
 
     <dependencies>
         <dependency>
