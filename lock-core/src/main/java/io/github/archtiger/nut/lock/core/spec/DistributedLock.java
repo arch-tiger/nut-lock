@@ -23,7 +23,7 @@ public interface DistributedLock extends Lock, AutoCloseable {
     }
 
     /**
-     * 获取该锁在分布式后端的身份标识，即 LockIdentity 拼接后的完整 Redis key。
+     * 获取该锁在分布式后端的身份标识字符串，由后端实现组装（可能已压缩），供日志与排障使用。
      *
      * @return 锁身份标识
      */

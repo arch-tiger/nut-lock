@@ -11,7 +11,7 @@
 ## 二、类型关系
 
 - `NutLock`：方法级注解，声明一次加锁所需的命名空间、锁键、超时、过期与联锁开关；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
-- `LockIdentity`：锁的身份标识（namespace + key），由注解解析后产出。
+- `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表），由注解解析后产出；key 片段的拼接与压缩由后端实现自行决定。
 - `LockProperties`：超时与过期属性，`Duration` 类型；`expire` 可为 null，由后端默认机制兜底。
 - `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
 

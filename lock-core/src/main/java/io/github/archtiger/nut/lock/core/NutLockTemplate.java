@@ -20,8 +20,8 @@ import java.util.stream.Collectors;
  * 用法：
  * <pre>{@code
  * NutLockTemplate.with(lockAcquirer)
- *         .lock(OrderLock.CREATE, orderLockParam)
- *         .lock(StockLock.DEDUCT, stockLockParam)
+ *         .define(OrderLock.CREATE, orderLockParam)
+ *         .define(StockLock.DEDUCT, stockLockParam)
  *         .properties(new LockProperties(timeout, expire))
  *         .runWithoutResult(() -> createOrderWithStock(cmd));
  * }</pre>
@@ -31,6 +31,9 @@ import java.util.stream.Collectors;
  */
 public final class NutLockTemplate {
 
+    /**
+     * 私有构造器：本类为静态入口工具，不可实例化。
+     */
     private NutLockTemplate() {
     }
 
@@ -53,19 +56,24 @@ public final class NutLockTemplate {
         private final List<PendingLock> pendingLocks = new ArrayList<>();
         private LockProperties properties;
 
+        /**
+         * 私有构造器：由 {@link #with(LockAcquirer)} 调用，校验 acquirer 非空。
+         *
+         * @param acquirer 后端获取锁 SPI
+         */
         private Builder(LockAcquirer acquirer) {
             this.acquirer = Objects.requireNonNull(acquirer, "acquirer must not be null");
         }
 
         /**
-         * 添加一个锁定义及其参数对象，顺序即锁获取顺序。
+         * 定义一个锁及其参数对象，顺序即锁获取顺序。
          *
          * @param definition 锁定义枚举
          * @param param      锁参数对象，类型匹配 definition 的泛型 T
          * @param <T>        锁参数类型
          * @return 构建器自身
          */
-        public <T> Builder lock(LockDefinition<T> definition, T param) {
+        public <T> Builder define(LockDefinition<T> definition, T param) {
             Objects.requireNonNull(definition, "definition must not be null");
             Objects.requireNonNull(param, "param must not be null");
             pendingLocks.add(new PendingLock(definition, param));
@@ -111,6 +119,11 @@ public final class NutLockTemplate {
             }
         }
 
+        /**
+         * 组装 LockRequest：前置校验锁定义与属性非空，逐个调用 calculator 计算 key 片段并生成 LockIdentity 列表。
+         *
+         * @return 已组装的加锁请求
+         */
         private LockRequest buildRequest() {
             if (pendingLocks.isEmpty()) {
                 throw new IllegalStateException("At least one lock definition is required");
@@ -130,12 +143,16 @@ public final class NutLockTemplate {
      */
     private record PendingLock(LockDefinition<?> definition, Object param) {
 
+        /**
+         * 擦除泛型后调用 KeyCalculator 计算 key 片段，生成 LockIdentity；泛型在编译期已绑定，unchecked 安全。
+         *
+         * @return 含 namespace 与原始 key 片段的锁身份标识
+         */
         @SuppressWarnings({"unchecked", "rawtypes"})
         LockIdentity toIdentity() {
             LockSpec spec = definition.spec();
             List<String> parts = spec.calculator().calculate(param);
-            String key = String.join(":", parts);
-            return new LockIdentity(spec.namespace(), key);
+            return new LockIdentity(spec.namespace(), parts);
         }
     }
 }

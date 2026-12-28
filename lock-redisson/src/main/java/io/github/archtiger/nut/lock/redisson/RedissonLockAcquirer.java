@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.redisson;
 
+import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
@@ -76,10 +77,12 @@ public class RedissonLockAcquirer implements LockAcquirer {
     }
 
     /**
-     * LockIdentity 转 Redis key：namespace 与 key 以冒号分隔，符合 Redis key 命名惯例。
+     * LockIdentity 转 Redis key：namespace 保持明文便于按业务域排查，parts 拼接后经 XXH3-128 压缩为定长 key。
+     * 压缩为 Redis 场景特有需求——ZK 等后端可按需跳过压缩。
      */
     private String toRedisKey(LockIdentity identity) {
-        return identity.namespace() + ":" + identity.key();
+        String compressed = StringUtil.compress(String.join(":", identity.parts()));
+        return identity.namespace() + ":" + compressed;
     }
 
     /**
