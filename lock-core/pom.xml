@@ -6,6 +6,6 @@
         <artifactId>nut-lock</artifactId>
         <version>1.0-SNAPSHOT</version>
     </parent>
-    <artifactId>lock-base</artifactId>
-    <name>Lock Base</name>
+    <artifactId>lock-core</artifactId>
+    <name>Lock Core</name>
 </project>

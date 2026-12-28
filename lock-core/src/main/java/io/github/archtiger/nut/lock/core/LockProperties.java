@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.base;
+package io.github.archtiger.nut.lock.core;
 
 import java.time.Duration;
 

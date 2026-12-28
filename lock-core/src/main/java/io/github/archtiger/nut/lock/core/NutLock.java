@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.base;
+package io.github.archtiger.nut.lock.core;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -31,8 +31,4 @@ public @interface NutLock {
      */
     long expire() default 0;
 
-    /**
-     * 是否启用分布式锁联锁，缺省 false 表示单锁
-     */
-    boolean multiLock() default false;
 }

@@ -35,7 +35,7 @@
     </scm>
 
     <modules>
-        <module>lock-base</module>
+        <module>lock-core</module>
     </modules>
 
     <properties>

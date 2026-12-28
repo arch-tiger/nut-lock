@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.base;
+package io.github.archtiger.nut.lock.core;
 
 /**
  * 分布式锁的唯一标识。

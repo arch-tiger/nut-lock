@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.base;
+package io.github.archtiger.nut.lock.core;
 
 /**
  * 一次加锁的定义。
