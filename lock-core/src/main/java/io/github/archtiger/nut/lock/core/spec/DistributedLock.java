@@ -2,20 +2,41 @@ package io.github.archtiger.nut.lock.core.spec;
 
 import org.jspecify.annotations.NonNull;
 
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
 
 /**
- * 一把已在分布式后端获取成功的锁实例，在 JDK {@link Lock} 语义上扩展持有状态查询与锁标识。
+ * 一把已在分布式后端获取成功的锁实例，仅支持释放与状态查询，扩展 JDK {@link Lock} 的持有状态查询与锁标识。
  * <p>
- * 行为对齐 Redisson RLock：JDK Lock 的阻塞与超时获取、释放均真实实现，
- * 仅 {@link #newCondition()} 不支持，默认抛 {@link UnsupportedOperationException}。
- * 释放统一走 {@link #unlock()}，不引入 AutoCloseable——Lock 可重入，close() 的「只调一次」心智模型与之冲突。
+ * JDK Lock 的四个获取方法与 {@link #newCondition()} 均默认抛 {@link UnsupportedOperationException}：
+ * 句柄代表已获取的锁，再次获取会绕过 acquire 阶段的 timeout/expire，Condition 无法跨进程生效。
+ * 释放统一走 {@link #unlock()}，不引入 AutoCloseable——close() 的「只调一次」心智模型与锁句柄语义冲突。
  *
  * @author LiXin
  * @since 2026/12/28
  */
 public interface DistributedLock extends Lock {
+
+    @Override
+    default void lock() {
+        throw new UnsupportedOperationException("DistributedLock does not support lock acquisition");
+    }
+
+    @Override
+    default void lockInterruptibly() throws InterruptedException {
+        throw new UnsupportedOperationException("DistributedLock does not support lock acquisition");
+    }
+
+    @Override
+    default boolean tryLock() {
+        throw new UnsupportedOperationException("DistributedLock does not support lock acquisition");
+    }
+
+    @Override
+    default boolean tryLock(long time, @NonNull TimeUnit unit) throws InterruptedException {
+        throw new UnsupportedOperationException("DistributedLock does not support lock acquisition");
+    }
 
     @Override
     default @NonNull Condition newCondition() {

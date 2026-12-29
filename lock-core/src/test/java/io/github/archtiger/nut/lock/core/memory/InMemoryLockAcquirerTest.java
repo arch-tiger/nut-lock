@@ -111,17 +111,43 @@ class InMemoryLockAcquirerTest {
     }
 
     @Test
-    void 同线程可重入但不延长租期() throws Exception {
-        InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        LockRequest lease = request(List.of(ORDER), 200, 120);
-        DistributedLock lock = acquirer.acquire(lease);
-        Thread.sleep(80);
-        lock.lock();
-        Thread.sleep(80);
-        CompletableFuture<Boolean> other = tryAcquireAsync(acquirer,
-                request(List.of(ORDER), 200, 0));
-        assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
-        lock.unlock();
+    void 已获取句柄不支持lock() {
+        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
+        assertThatThrownBy(lock::lock)
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("DistributedLock does not support lock acquisition");
+    }
+
+    @Test
+    void 已获取句柄不支持lockInterruptibly() {
+        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
+        assertThatThrownBy(lock::lockInterruptibly)
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("DistributedLock does not support lock acquisition");
+    }
+
+    @Test
+    void 已获取句柄不支持tryLock() {
+        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
+        assertThatThrownBy(lock::tryLock)
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("DistributedLock does not support lock acquisition");
+    }
+
+    @Test
+    void 已获取句柄不支持带超时的tryLock() {
+        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
+        assertThatThrownBy(() -> lock.tryLock(10, TimeUnit.MILLISECONDS))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("DistributedLock does not support lock acquisition");
+    }
+
+    @Test
+    void 已获取句柄不支持newCondition() {
+        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
+        assertThatThrownBy(lock::newCondition)
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("DistributedLock does not support newCondition");
     }
 
     @Test
@@ -238,8 +264,7 @@ class InMemoryLockAcquirerTest {
         Lease held = new Lease("held", new ReentrantLock(), Long.MAX_VALUE, 1);
         Lease unheld = new Lease("unheld", new ReentrantLock(), Long.MAX_VALUE, 2);
         held.lock().lock();
-        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld),
-                List.of("held", "unheld"), Long.MAX_VALUE, "test");
+        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld), "test");
 
         assertThatThrownBy(lock::unlock)
                 .isInstanceOf(IllegalMonitorStateException.class)
@@ -252,8 +277,7 @@ class InMemoryLockAcquirerTest {
         Lease held = new Lease("held", new ReentrantLock(), Long.MAX_VALUE, 1);
         Lease unheld = new Lease("unheld", new ReentrantLock(), Long.MAX_VALUE, 2);
         held.lock().lock();
-        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld),
-                List.of("held", "unheld"), Long.MAX_VALUE, "test");
+        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld), "test");
 
         assertThatThrownBy(lock::unlock).isInstanceOf(IllegalMonitorStateException.class);
         assertThat(held.lock().isLocked()).isFalse();

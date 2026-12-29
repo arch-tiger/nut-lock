@@ -12,7 +12,7 @@ import java.util.Objects;
  * LockSpec<OrderLockParam> spec = LockSpec.<OrderLockParam>builder()
  *         .description("创建订单")
  *         .namespace("order")
- *         .calculator(p -> KeyCalculator.keys(p.user().tenantId(), p.order().orderId()));
+ *         .calculator(p -> List.of(p.user().tenantId(), p.order().orderId()));
  * }</pre>
  *
  * @param <T>         锁键计算所依据的业务对象类型

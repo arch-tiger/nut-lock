@@ -78,7 +78,7 @@ public final class OrderCreateLock implements LockDefinition<OrderLockParam> {
         return LockSpec.<OrderLockParam>builder()
                 .description("创建订单")
                 .namespace("order")
-                .calculator(p -> KeyCalculator.keys(p.user().tenantId(), p.order().orderId()));
+                .calculator(p -> List.of(p.user().tenantId(), p.order().orderId()));
     }
 }
 ```
@@ -91,7 +91,7 @@ public final class StockDeductLock implements LockDefinition<StockLockParam> {
         return LockSpec.<StockLockParam>builder()
                 .description("库存扣减")
                 .namespace("stock")
-                .calculator(p -> KeyCalculator.keys(p.warehouse().warehouseId(), p.sku().skuId()));
+                .calculator(p -> List.of(p.warehouse().warehouseId(), p.sku().skuId()));
     }
 }
 ```
@@ -185,13 +185,13 @@ createOrder(cmd, orderLockParam));
   `properties` 非 `null`，`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；
   `LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长回退全局默认后获取锁并返回 `DistributedLock`
-  （已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
+  （已获取的锁句柄，继承 JDK `Lock`，仅支持 `unlock()` 与持有状态查询；再次获取与 `newCondition()` 抛 `UnsupportedOperationException`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回
   `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()`
   获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过
   `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖；同类型存在多个 Bean 时仅首个注册的实例生效，其余静默忽略。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
-  `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入时启动报错提示依赖。
+  `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
   `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为
   Bean。
 - `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` →

@@ -15,8 +15,10 @@ import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.lang.reflect.Proxy;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * NutLockAutoConfiguration 的条件装配与模块缺失校验测试。
@@ -47,6 +49,24 @@ class NutLockAutoConfigurationTest {
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("lock-curator"));
+    }
+
+    @Test
+    void 选择redis但缺少RedissonClient时启动失败并提示Bean() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=redis")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage("plant-zen.nut.lock.backend=redis requires a RedissonClient bean"));
+    }
+
+    @Test
+    void 选择zookeeper但缺少CuratorFramework时启动失败并提示Bean() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage("plant-zen.nut.lock.backend=zookeeper requires a CuratorFramework bean"));
     }
 
     @Test
@@ -92,6 +112,15 @@ class NutLockAutoConfigurationTest {
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("must be 'redis', 'zookeeper' or 'memory'"));
+    }
+
+    @Test
+    void backend为null时启动失败并提示取值约束() {
+        NutLockProperties properties = new NutLockProperties();
+        properties.setBackend(null);
+        assertThatThrownBy(() -> new NutLockAutoConfiguration(properties))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("plant-zen.nut.lock.backend must be 'redis', 'zookeeper' or 'memory', but was: null");
     }
 
     @Test
@@ -146,7 +175,7 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("自动注册").namespace("auto")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 
@@ -154,7 +183,7 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("手动注册").namespace("manual")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 }

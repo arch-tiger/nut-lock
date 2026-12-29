@@ -9,6 +9,7 @@ import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.LockSpec;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -51,7 +52,7 @@ class NutLockMethodResolverTest {
                 }
 
                 @Override
-                public boolean tryLock(long time, TimeUnit unit) {
+                public boolean tryLock(long time, @NonNull TimeUnit unit) {
                     return true;
                 }
 
@@ -240,7 +241,7 @@ class NutLockMethodResolverTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("订单").namespace("order")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 
@@ -248,7 +249,7 @@ class NutLockMethodResolverTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("库存").namespace("sku")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 
@@ -256,7 +257,7 @@ class NutLockMethodResolverTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("未注册").namespace("unregistered")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 

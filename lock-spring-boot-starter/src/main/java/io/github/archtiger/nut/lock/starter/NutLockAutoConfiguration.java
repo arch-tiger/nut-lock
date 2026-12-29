@@ -10,8 +10,8 @@ import org.redisson.api.RedissonClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.aop.config.AopConfigUtils;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,7 +23,7 @@ import org.springframework.util.ClassUtils;
 import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
 
 /**
- * 根据 plant-zen.nut.lock.backend 条件装配 LockAcquirer Bean；所选后端模块缺失时启动报错提示依赖。
+ * 根据 plant-zen.nut.lock.backend 条件装配 LockAcquirer Bean；所选后端模块或客户端 Bean 缺失时启动报错提示依赖。
  * 客户端通过 {@link ApplicationContext} 获取，避免库代码对应用侧 Bean 的静态注入告警。
  *
  * @author LiXin
@@ -43,7 +43,7 @@ public class NutLockAutoConfiguration {
      */
     public NutLockAutoConfiguration(NutLockProperties properties) {
         String backend = properties.getBackend();
-        switch (backend) {
+        switch (backend == null ? "" : backend) {
             case BACKEND_REDIS -> requireModule(backend, REDISSON_ACQUIRER_CLASS, "lock-redisson");
             case BACKEND_ZOOKEEPER -> requireModule(backend, CURATOR_ACQUIRER_CLASS, "lock-curator");
             case BACKEND_MEMORY -> {
@@ -64,6 +64,18 @@ public class NutLockAutoConfiguration {
     }
 
     /**
+     * 在 Bean 实例化阶段取客户端，缺失时抛出带 backend 与客户端类名的异常，避免依赖自动配置顺序。
+     */
+    private static <T> T requireClientBean(ApplicationContext context, Class<T> type, String backend) {
+        try {
+            return context.getBean(type);
+        } catch (NoSuchBeanDefinitionException e) {
+            throw new IllegalStateException("plant-zen.nut.lock.backend=" + backend
+                    + " requires a " + type.getSimpleName() + " bean");
+        }
+    }
+
+    /**
      * 自动注册容器内所有 {@link io.github.archtiger.nut.lock.core.spec.LockDefinition} Bean 到锁定义缓存。
      */
     @Bean
@@ -72,38 +84,36 @@ public class NutLockAutoConfiguration {
     }
 
     /**
-     * Redis 后端条件装配：backend=redis 且存在 Redisson 模块与 RedissonClient Bean。
+     * Redis 后端装配：backend=redis 且存在 Redisson 模块，缺少 RedissonClient Bean 时启动报错。
      *
      * @author LiXin
      * @since 2026/12/28
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass({RedissonLockAcquirer.class, RedissonClient.class})
-    @ConditionalOnBean(RedissonClient.class)
     @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "redis")
     static class RedisConfiguration {
 
         @Bean
         LockAcquirer redisLockAcquirer(ApplicationContext context) {
-            return new RedissonLockAcquirer(context.getBean(RedissonClient.class));
+            return new RedissonLockAcquirer(requireClientBean(context, RedissonClient.class, BACKEND_REDIS));
         }
     }
 
     /**
-     * ZooKeeper 后端条件装配：backend=zookeeper 且存在 Curator 模块与 CuratorFramework Bean。
+     * ZooKeeper 后端装配：backend=zookeeper 且存在 Curator 模块，缺少 CuratorFramework Bean 时启动报错。
      *
      * @author LiXin
      * @since 2026/12/28
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass({CuratorLockAcquirer.class, CuratorFramework.class})
-    @ConditionalOnBean(CuratorFramework.class)
     @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "zookeeper")
     static class CuratorConfiguration {
 
         @Bean
         LockAcquirer curatorLockAcquirer(ApplicationContext context) {
-            return new CuratorLockAcquirer(context.getBean(CuratorFramework.class));
+            return new CuratorLockAcquirer(requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER));
         }
     }
 
@@ -135,18 +145,7 @@ public class NutLockAutoConfiguration {
     static class AopConfiguration {
 
         @Bean
-        NutLockAspect nutLockAspect(ApplicationContext context, NutLockProperties properties) {
-            LockAcquirer acquirer = context.getBeanProvider(LockAcquirer.class).getIfAvailable();
-            if (acquirer == null) {
-                String clientHint = switch (properties.getBackend()) {
-                    case BACKEND_REDIS -> "RedissonClient";
-                    case BACKEND_ZOOKEEPER -> "CuratorFramework";
-                    default -> "no LockAcquirer";
-                };
-                throw new IllegalStateException(
-                        "plant-zen.nut.lock.backend=" + properties.getBackend()
-                                + " but no LockAcquirer bean found. Ensure the client bean (" + clientHint + ") is configured.");
-            }
+        NutLockAspect nutLockAspect(LockAcquirer acquirer, NutLockProperties properties) {
             return new NutLockAspect(acquirer, properties);
         }
     }

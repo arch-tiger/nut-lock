@@ -255,7 +255,7 @@ class NutLockAspectTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("订单").namespace("order")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 
@@ -263,7 +263,7 @@ class NutLockAspectTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("库存").namespace("stock")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 
@@ -271,7 +271,7 @@ class NutLockAspectTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("未注册").namespace("unregistered")
-                    .calculator(p -> KeyCalculator.keys(p));
+                    .calculator(p -> List.of(p));
         }
     }
 }

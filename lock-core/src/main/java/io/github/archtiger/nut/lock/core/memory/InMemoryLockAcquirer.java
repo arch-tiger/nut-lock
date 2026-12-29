@@ -47,7 +47,7 @@ public class InMemoryLockAcquirer implements LockAcquirer {
         if (held == null) {
             throw new IllegalStateException("Lock acquire timed out: " + identity);
         }
-        return new InMemoryDistributedLock(this, held, keys, leaseNanos, identity);
+        return new InMemoryDistributedLock(this, held, identity);
     }
 
     @Override
@@ -69,7 +69,7 @@ public class InMemoryLockAcquirer implements LockAcquirer {
      * @return 已获取的租期列表；超时返回 null
      * @throws InterruptedException 等待期间被中断
      */
-    List<Lease> tryAcquireLeases(List<String> keys, long waitNanos, long leaseNanos) throws InterruptedException {
+    private List<Lease> tryAcquireLeases(List<String> keys, long waitNanos, long leaseNanos) throws InterruptedException {
         List<Lease> acquired = new ArrayList<>(keys.size());
         try {
             for (String key : keys) {
@@ -95,7 +95,7 @@ public class InMemoryLockAcquirer implements LockAcquirer {
      * @param leaseNanos 固定租期（纳秒）
      * @return 已获取的租期列表；超时返回 null
      */
-    List<Lease> acquireBlocking(List<String> keys, long waitNanos, long leaseNanos) {
+    private List<Lease> acquireBlocking(List<String> keys, long waitNanos, long leaseNanos) {
         try {
             return tryAcquireLeases(keys, waitNanos, leaseNanos);
         } catch (InterruptedException e) {

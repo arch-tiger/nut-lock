@@ -1,10 +1,7 @@
 package io.github.archtiger.nut.lock.redisson;
 
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import org.jspecify.annotations.NonNull;
 import org.redisson.api.RLock;
-
-import java.util.concurrent.TimeUnit;
 
 /**
  * 基于 Redisson RLock 的 DistributedLock 句柄实现；单锁与联锁统一委托 RLock
@@ -21,26 +18,6 @@ public class RedissonDistributedLock implements DistributedLock {
     public RedissonDistributedLock(RLock delegate, String identity) {
         this.delegate = delegate;
         this.identity = identity;
-    }
-
-    @Override
-    public void lock() {
-        delegate.lock();
-    }
-
-    @Override
-    public void lockInterruptibly() throws InterruptedException {
-        delegate.lockInterruptibly();
-    }
-
-    @Override
-    public boolean tryLock() {
-        return delegate.tryLock();
-    }
-
-    @Override
-    public boolean tryLock(long time, @NonNull TimeUnit unit) throws InterruptedException {
-        return delegate.tryLock(time, unit);
     }
 
     @Override
