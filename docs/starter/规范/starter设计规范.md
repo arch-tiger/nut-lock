@@ -12,7 +12,7 @@
 - `NutLockProperties` 绑定 `plant-zen.nut.lock.backend`、`timeout`、`expire`；校验与条件装配共用该前缀。
 - `NutLockAutoConfiguration` 构造器校验 backend 取值与所选后端模块是否就绪，模块存在性按 `ClassUtils.getDefaultClassLoader()` 判定。
 - `LockAcquirer` 由嵌套配置类按 `@ConditionalOnClass`、`@ConditionalOnBean` 与 `@ConditionalOnProperty` 装配；客户端通过 `ApplicationContext#getBean` 获取，避免库代码对应用侧 Bean 的静态注入告警。
-- `LockDefinitionRegistrar` 实现 `SmartInitializingSingleton`，在所有单例 Bean 实例化完成后通过 `getBeansOfType(LockDefinition.class)` 收集全部锁定义 Bean，经 `AopUtils.getTargetClass` 解 CGLIB/JDK 代理取真实类型作为缓存 key，逐个调用 `LockDefinition.register`；已手动注册过的类型由 `register` 快路径直接复用，不被覆盖。
+- `LockDefinitionRegistrar` 实现 `SmartInitializingSingleton`，在所有单例 Bean 实例化完成后通过 `getBeansOfType(LockDefinition.class)` 收集全部锁定义 Bean，经 `AopUtils.getTargetClass` 解 CGLIB/JDK 代理取真实类型作为缓存 key，逐个调用 `LockDefinition.register`；重复类型由 `register` 快路径直接返回既有实例，不调用工厂、不抛错、不告警。
 
 ## 三、AOP 拦截
 

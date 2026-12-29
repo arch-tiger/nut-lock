@@ -165,6 +165,7 @@ createOrder(cmd, orderLockParam));
 
 - 锁参数对象独立于领域实体，字段按锁需要定义，可嵌套值对象；用 `record` 或不可变类，不用 `Map<String, Object>`；一个锁定义的
   `T` 固定。
+- `LockDefinition.spec()` 的实现方式与缓存策略由使用者自行决定，框架只按类型缓存 `LockDefinition` 实例，不干预 `spec()` 的实现。
 - `KeyCalculator` 为纯函数，只读锁参数字段，返回单锁 key 片段；不查库、不调远程、不读 Spring 上下文；空列表、`null`、空片段视为配置错误。片段按原样以 NUL 字符（`\u0000`）拼接后压缩，框架不转义用户数据；片段自身含该分隔符时构造期报错。
 - `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的类型，`paramName` 必填，为对应方法入参的形参名（需
   `-parameters`）或纯数字形参索引，类型可赋给 `T`；同一方法所有 `paramName` 同为形参名或同为纯数字索引，禁止混用；`value()`
@@ -188,7 +189,7 @@ createOrder(cmd, orderLockParam));
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回
   `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()`
   获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过
-  `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖。
+  `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖；同类型存在多个 Bean 时仅首个注册的实例生效，其余静默忽略。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
   `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入时启动报错提示依赖。
   `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为

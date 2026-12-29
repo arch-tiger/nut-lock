@@ -135,7 +135,18 @@ public class NutLockAutoConfiguration {
     static class AopConfiguration {
 
         @Bean
-        NutLockAspect nutLockAspect(LockAcquirer acquirer, NutLockProperties properties) {
+        NutLockAspect nutLockAspect(ApplicationContext context, NutLockProperties properties) {
+            LockAcquirer acquirer = context.getBeanProvider(LockAcquirer.class).getIfAvailable();
+            if (acquirer == null) {
+                String clientHint = switch (properties.getBackend()) {
+                    case BACKEND_REDIS -> "RedissonClient";
+                    case BACKEND_ZOOKEEPER -> "CuratorFramework";
+                    default -> "no LockAcquirer";
+                };
+                throw new IllegalStateException(
+                        "plant-zen.nut.lock.backend=" + properties.getBackend()
+                                + " but no LockAcquirer bean found. Ensure the client bean (" + clientHint + ") is configured.");
+            }
             return new NutLockAspect(acquirer, properties);
         }
     }
