@@ -52,14 +52,13 @@ public final class NutLockMethodResolver {
         if (args.length != method.getParameterCount()) {
             throw new IllegalArgumentException("args length must match method parameter count: " + method);
         }
-        NutLockTemplate.Builder builder = NutLockTemplate.with(acquirer)
-                .properties(resolveProperties(annotation, defaults));
         List<Object> params = MethodParamUtil.resolveAll(
                 Arrays.stream(items).map(NutLock.Item::paramName).toList(), method, args);
-        for (int i = 0; i < items.length; i++) {
-            addItem(builder, items[i], params.get(i));
+        NutLockTemplate.PropertiesStep step = addItem(NutLockTemplate.with(acquirer), items[0], params.get(0));
+        for (int i = 1; i < items.length; i++) {
+            step = addItem(step, items[i], params.get(i));
         }
-        return builder;
+        return step.properties(resolveProperties(annotation, defaults));
     }
 
     /**
@@ -78,13 +77,15 @@ public final class NutLockMethodResolver {
     /**
      * 解析单个锁项并加入加锁构建器。
      *
-     * @param builder 加锁构建器
-     * @param item    单个 {@link NutLock.Item} 声明
-     * @param param   已按 {@code item.paramName} 定位好的锁参数对象
+     * @param step  当前定义步骤
+     * @param item  单个 {@link NutLock.Item} 声明
+     * @param param 已按 {@code item.paramName} 定位好的锁参数对象
+     * @return 属性步骤
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void addItem(NutLockTemplate.Builder builder, NutLock.Item item, Object param) {
+    private static NutLockTemplate.PropertiesStep addItem(NutLockTemplate.DefineStep step,
+                                                          NutLock.Item item, Object param) {
         LockDefinition definition = LockDefinition.getOrThrow(item.definition());
-        builder.define(definition, param);
+        return step.define(definition, param);
     }
 }

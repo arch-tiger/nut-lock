@@ -4,7 +4,7 @@
 
 ## 一、职责边界
 
-- starter 只做后端条件装配、模块缺失校验与 `LockDefinition` Bean 自动注册，不持有业务状态，不注册 `NutLockTemplate`。
+- starter 只做后端条件装配、模块缺失校验、`LockDefinition` Bean 自动注册与 `@NutLock` AOP 拦截，不持有业务状态，不注册 `NutLockTemplate`。
 - 后端模块 `lock-redisson`、`lock-curator` 以 `optional` 依赖引入，由应用按需添加；客户端 API 由后端模块传递，starter 不直接依赖第三方客户端库。
 
 ## 二、装配方式
@@ -13,3 +13,10 @@
 - `NutLockAutoConfiguration` 构造器校验 backend 取值与所选后端模块是否就绪，模块存在性按 `ClassUtils.getDefaultClassLoader()` 判定。
 - `LockAcquirer` 由嵌套配置类按 `@ConditionalOnClass`、`@ConditionalOnBean` 与 `@ConditionalOnProperty` 装配；客户端通过 `ApplicationContext#getBean` 获取，避免库代码对应用侧 Bean 的静态注入告警。
 - `LockDefinitionRegistrar` 实现 `SmartInitializingSingleton`，在所有单例 Bean 实例化完成后通过 `getBeansOfType(LockDefinition.class)` 收集全部锁定义 Bean，经 `AopUtils.getTargetClass` 解 CGLIB/JDK 代理取真实类型作为缓存 key，逐个调用 `LockDefinition.register`；已手动注册过的类型由 `register` 快路径直接复用，不被覆盖。
+
+## 三、AOP 拦截
+
+- `NutLockAspect` 由 `NutLockAutoConfiguration.AopConfiguration` 在 classpath 存在 `Aspect` 与 `AopConfigUtils` 时注册为 Bean；`spring-aop` 与 `aspectjweaver` 由 starter 传递，代理由 Spring Boot `AopAutoConfiguration` 启用。
+- 切点为 `@annotation(io.github.archtiger.nut.lock.core.NutLock)`；按 `AopUtils.getMostSpecificMethod` 取目标类方法，兼容 JDK 接口代理下注解只声明在实现类上的情形。
+- 切面标注 `@Order(Ordered.LOWEST_PRECEDENCE - 1)`，使锁通知先于默认优先级的 `@Transactional` 通知执行。
+- 用 `NutLockProperties` 构造 `LockProperties` 默认值，调用 `NutLockMethodResolver.resolve` 后经 `NutLockTemplate.Builder.run` 执行；`ProceedingJoinPoint.proceed()` 的受检异常经 `sneakyThrow` 原样穿过 `Supplier`，由 `try-with-resources` 释放锁后传播，避免吞掉异常或丢失抑制异常。

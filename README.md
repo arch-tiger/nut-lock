@@ -9,8 +9,9 @@
 - `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
 - `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长回退全局默认后获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
-- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@NutLock.Item` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由调用方调用其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过 `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖。
+- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@NutLock.Item` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过 `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的 `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入时启动报错提示依赖。`plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为 Bean。
+- `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` → `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面默认优先于 `@Transactional`，锁覆盖事务提交。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
 
 ## 设计取舍
 
@@ -144,6 +145,10 @@ public void payOrder(OrderLockParam param) { ... }
 ```
 
 ### 4. 注解式调用
+
+使用 starter 时，Spring 容器内 `@NutLock` 标注的方法由 AOP 自动加锁执行，无需手写调用。
+
+非 Spring 环境显式调用：
 
 ```java
 NutLockMethodResolver.resolve(acquirer, defaults, method, args)

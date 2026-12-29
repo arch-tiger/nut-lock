@@ -5,9 +5,11 @@ import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
 import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
 import org.apache.curator.framework.CuratorFramework;
+import org.aspectj.lang.annotation.Aspect;
 import org.redisson.api.RedissonClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -119,6 +121,22 @@ public class NutLockAutoConfiguration {
         @Bean
         LockAcquirer memoryLockAcquirer() {
             return new InMemoryLockAcquirer();
+        }
+    }
+
+    /**
+     * AOP 条件装配：classpath 含 AspectJ 与 spring-aop 时注册 @NutLock 切面。
+     *
+     * @author LiXin
+     * @since 2026/12/29
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({Aspect.class, AopConfigUtils.class})
+    static class AopConfiguration {
+
+        @Bean
+        NutLockAspect nutLockAspect(LockAcquirer acquirer, NutLockProperties properties) {
+            return new NutLockAspect(acquirer, properties);
         }
     }
 }

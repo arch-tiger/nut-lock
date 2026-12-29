@@ -138,20 +138,6 @@ class NutLockTemplateTest {
         assertThat(holding.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
-    @Test
-    void 缺少锁定义时报错() {
-        assertThatThrownBy(() -> NutLockTemplate.with(acquirer).properties(PROPERTIES).run(() -> "done"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("At least one lock definition is required");
-    }
-
-    @Test
-    void 缺少属性时报错() {
-        assertThatThrownBy(() -> NutLockTemplate.with(acquirer).define(new OrderLock(), "o1").run(() -> "done"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("LockProperties is required");
-    }
-
     private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockAcquirer acquirer, String key) {
         return CompletableFuture.supplyAsync(() -> {
             LockRequest request = new LockRequest(
