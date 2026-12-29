@@ -1,9 +1,10 @@
 package io.github.archtiger.nut.lock.starter;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * starter 后端选择配置，通过 plant-zen.nut.lock.backend 指定 redis、zookeeper 或 memory。
+ * starter 后端选择与默认时长配置，通过 plant-zen.nut.lock 前缀绑定。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -15,7 +16,9 @@ public class NutLockProperties {
     public static final String BACKEND_ZOOKEEPER = "zookeeper";
     public static final String BACKEND_MEMORY = "memory";
 
-    private String backend;
+    private String backend = BACKEND_MEMORY;
+    private long timeout = LockConstant.DEFAULT_TIMEOUT;
+    private long expire = LockConstant.DEFAULT_EXPIRE;
 
     public String getBackend() {
         return backend;
@@ -23,5 +26,21 @@ public class NutLockProperties {
 
     public void setBackend(String backend) {
         this.backend = backend;
+    }
+
+    public long getTimeout() {
+        return timeout;
+    }
+
+    public void setTimeout(long timeout) {
+        this.timeout = timeout;
+    }
+
+    public long getExpire() {
+        return expire;
+    }
+
+    public void setExpire(long expire) {
+        this.expire = expire;
     }
 }

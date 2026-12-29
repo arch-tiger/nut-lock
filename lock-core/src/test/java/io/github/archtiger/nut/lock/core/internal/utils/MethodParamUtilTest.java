@@ -3,12 +3,13 @@ package io.github.archtiger.nut.lock.core.internal.utils;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * MethodParamUtil 的格式校验与实参取值测试。
+ * MethodParamUtil 的批量格式校验与实参取值测试。
  *
  * @author LiXin
  * @since 2026/12/29
@@ -22,21 +23,21 @@ class MethodParamUtilTest {
     @Test
     void 纯数字索引取对应实参() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        Object result = MethodParamUtil.resolve("1", method, new Object[]{"cmd", "order"});
-        assertThat(result).isEqualTo("order");
+        List<Object> result = MethodParamUtil.resolveAll(List.of("0", "1"), method, new Object[]{"cmd", "order"});
+        assertThat(result).containsExactly("cmd", "order");
     }
 
     @Test
     void 形参名匹配取对应实参() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        Object result = MethodParamUtil.resolve("second", method, new Object[]{"cmd", "order"});
-        assertThat(result).isEqualTo("order");
+        List<Object> result = MethodParamUtil.resolveAll(List.of("first", "second"), method, new Object[]{"cmd", "order"});
+        assertThat(result).containsExactly("cmd", "order");
     }
 
     @Test
     void paramName为空白时报错() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        assertThatThrownBy(() -> MethodParamUtil.resolve("  ", method, new Object[]{"cmd", "order"}))
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("  "), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must not be blank");
     }
@@ -44,7 +45,7 @@ class MethodParamUtilTest {
     @Test
     void paramName格式非法时报错() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        assertThatThrownBy(() -> MethodParamUtil.resolve("#abc", method, new Object[]{"cmd", "order"}))
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("#abc"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("valid Java identifier");
     }
@@ -52,7 +53,7 @@ class MethodParamUtilTest {
     @Test
     void 索引越界时报错() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        assertThatThrownBy(() -> MethodParamUtil.resolve("5", method, new Object[]{"cmd", "order"}))
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("5"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("out of bounds");
     }
@@ -60,7 +61,7 @@ class MethodParamUtilTest {
     @Test
     void 索引对应实参为null时报错() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        assertThatThrownBy(() -> MethodParamUtil.resolve("0", method, new Object[]{null, "order"}))
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("0"), method, new Object[]{null, "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must not be null");
     }
@@ -68,7 +69,7 @@ class MethodParamUtilTest {
     @Test
     void 形参名对应实参为null时报错() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        assertThatThrownBy(() -> MethodParamUtil.resolve("first", method, new Object[]{null, "order"}))
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("first"), method, new Object[]{null, "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must not be null");
     }
@@ -76,9 +77,17 @@ class MethodParamUtilTest {
     @Test
     void 形参名不存在时报错() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
-        assertThatThrownBy(() -> MethodParamUtil.resolve("notExist", method, new Object[]{"cmd", "order"}))
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("notExist"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Cannot find parameter");
+    }
+
+    @Test
+    void 定位模式混用时抛错() throws NoSuchMethodException {
+        Method method = method("twoParams", String.class, String.class);
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("0", "second"), method, new Object[]{"cmd", "order"}))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mixed");
     }
 
     private static final class Target {

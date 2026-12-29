@@ -1,6 +1,5 @@
 package io.github.archtiger.nut.lock.core;
 
-import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.MethodParamUtil;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -8,7 +7,8 @@ import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 
 import java.lang.reflect.Method;
-import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -29,7 +29,7 @@ public final class NutLockMethodResolver {
      * 按方法入参解析 {@link NutLock} / {@link NutLock.Item}，校验注解声明并组装加锁构建器。
      *
      * @param acquirer 后端获取锁 SPI
-     * @param defaults 全局默认锁属性，timeout 与 expire 可为 null
+     * @param defaults 全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
      * @param method   声明 {@link NutLock} 的方法
      * @param args     方法实参，与形参顺序一致
      * @return 已收集锁定义、锁参数与属性的构建器，由调用方调用其 run / runWithoutResult 执行
@@ -54,8 +54,10 @@ public final class NutLockMethodResolver {
         }
         NutLockTemplate.Builder builder = NutLockTemplate.with(acquirer)
                 .properties(resolveProperties(annotation, defaults));
-        for (NutLock.Item item : items) {
-            addItem(builder, item, method, args);
+        List<Object> params = MethodParamUtil.resolveAll(
+                Arrays.stream(items).map(NutLock.Item::paramName).toList(), method, args);
+        for (int i = 0; i < items.length; i++) {
+            addItem(builder, items[i], params.get(i));
         }
         return builder;
     }
@@ -70,10 +72,7 @@ public final class NutLockMethodResolver {
     private static LockProperties resolveProperties(NutLock annotation, LockProperties defaults) {
         long timeout = annotation.timeout() > 0 ? annotation.timeout() : LockTimeUtil.timeout(defaults);
         long expire = annotation.expire() > 0 ? annotation.expire() : LockTimeUtil.expire(defaults);
-        return new LockProperties(
-                Duration.of(timeout, LockConstant.TIME_UNIT.toChronoUnit()),
-                Duration.of(expire, LockConstant.TIME_UNIT.toChronoUnit())
-        );
+        return new LockProperties(timeout, expire);
     }
 
     /**
@@ -81,40 +80,11 @@ public final class NutLockMethodResolver {
      *
      * @param builder 加锁构建器
      * @param item    单个 {@link NutLock.Item} 声明
-     * @param method  声明 {@link NutLock} 的方法
-     * @param args    方法实参，与形参顺序一致
+     * @param param   已按 {@code item.paramName} 定位好的锁参数对象
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void addItem(NutLockTemplate.Builder builder, NutLock.Item item, Method method, Object[] args) {
-        LockDefinition definition = resolveDefinition(item.definition());
-        Object param = resolveParam(item.paramName(), method, args);
+    private static void addItem(NutLockTemplate.Builder builder, NutLock.Item item, Object param) {
+        LockDefinition definition = LockDefinition.getOrThrow(item.definition());
         builder.define(definition, param);
-    }
-
-    /**
-     * 取已注册的锁定义实例，未注册时抛异常。
-     *
-     * @param type 锁定义类型
-     * @return 已缓存的锁定义实例
-     */
-    private static LockDefinition<?> resolveDefinition(Class<? extends LockDefinition<?>> type) {
-        Objects.requireNonNull(type, "definition type must not be null");
-        LockDefinition<?> definition = LockDefinition.get(type);
-        if (definition == null) {
-            throw new IllegalStateException("LockDefinition is not registered: " + type.getName());
-        }
-        return definition;
-    }
-
-    /**
-     * 按形参名或纯数字索引从方法实参中定位锁参数对象。
-     *
-     * @param paramName 锁参数对应的方法形参名或纯数字索引
-     * @param method    声明 {@link NutLock} 的方法
-     * @param args      方法实参，与形参顺序一致
-     * @return 锁参数对象
-     */
-    private static Object resolveParam(String paramName, Method method, Object[] args) {
-        return MethodParamUtil.resolve(paramName, method, args);
     }
 }

@@ -6,6 +6,8 @@ import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
 import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
 import org.apache.curator.framework.CuratorFramework;
 import org.redisson.api.RedissonClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -16,8 +18,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.ClassUtils;
 
+import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
+
 /**
  * 根据 plant-zen.nut.lock.backend 条件装配 LockAcquirer Bean；所选后端模块缺失时启动报错提示依赖。
+ * 客户端通过 {@link ApplicationContext} 获取，避免库代码对应用侧 Bean 的静态注入告警。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -25,6 +30,8 @@ import org.springframework.util.ClassUtils;
 @AutoConfiguration
 @EnableConfigurationProperties(NutLockProperties.class)
 public class NutLockAutoConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(NutLockAutoConfiguration.class);
 
     private static final String REDISSON_ACQUIRER_CLASS = "io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer";
     private static final String CURATOR_ACQUIRER_CLASS = "io.github.archtiger.nut.lock.curator.CuratorLockAcquirer";
@@ -34,21 +41,40 @@ public class NutLockAutoConfiguration {
      */
     public NutLockAutoConfiguration(NutLockProperties properties) {
         String backend = properties.getBackend();
-        if (NutLockProperties.BACKEND_REDIS.equals(backend)) {
-            requireModule(backend, REDISSON_ACQUIRER_CLASS, "lock-redisson");
-        } else if (NutLockProperties.BACKEND_ZOOKEEPER.equals(backend)) {
-            requireModule(backend, CURATOR_ACQUIRER_CLASS, "lock-curator");
-        } else if (!NutLockProperties.BACKEND_MEMORY.equals(backend)) {
-            throw new IllegalStateException("plant-zen.nut.lock.backend must be 'redis', 'zookeeper' or 'memory', but was: " + backend);
+        switch (backend) {
+            case BACKEND_REDIS -> requireModule(backend, REDISSON_ACQUIRER_CLASS, "lock-redisson");
+            case BACKEND_ZOOKEEPER -> requireModule(backend, CURATOR_ACQUIRER_CLASS, "lock-curator");
+            case BACKEND_MEMORY -> {
+            }
+            default ->
+                    throw new IllegalStateException("plant-zen.nut.lock.backend must be 'redis', 'zookeeper' or 'memory', but was: " + backend);
         }
+        log.info("NutLock backend initialized: {}", backend);
     }
 
+    /**
+     * 以类名字符串探测后端模块，避免 starter 直接引用 optional 依赖导致类加载失败。
+     */
     private static void requireModule(String backend, String className, String module) {
         if (!ClassUtils.isPresent(className, ClassUtils.getDefaultClassLoader())) {
             throw new IllegalStateException("plant-zen.nut.lock.backend=" + backend + " requires module " + module + " on classpath");
         }
     }
 
+    /**
+     * 自动注册容器内所有 {@link io.github.archtiger.nut.lock.core.spec.LockDefinition} Bean 到锁定义缓存。
+     */
+    @Bean
+    LockDefinitionRegistrar lockDefinitionRegistrar() {
+        return new LockDefinitionRegistrar();
+    }
+
+    /**
+     * Redis 后端条件装配：backend=redis 且存在 Redisson 模块与 RedissonClient Bean。
+     *
+     * @author LiXin
+     * @since 2026/12/28
+     */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass({RedissonLockAcquirer.class, RedissonClient.class})
     @ConditionalOnBean(RedissonClient.class)
@@ -61,6 +87,12 @@ public class NutLockAutoConfiguration {
         }
     }
 
+    /**
+     * ZooKeeper 后端条件装配：backend=zookeeper 且存在 Curator 模块与 CuratorFramework Bean。
+     *
+     * @author LiXin
+     * @since 2026/12/28
+     */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass({CuratorLockAcquirer.class, CuratorFramework.class})
     @ConditionalOnBean(CuratorFramework.class)
@@ -73,9 +105,15 @@ public class NutLockAutoConfiguration {
         }
     }
 
+    /**
+     * 内存后端条件装配：backend=memory 时提供进程内锁获取器。
+     *
+     * @author LiXin
+     * @since 2026/12/28
+     */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(InMemoryLockAcquirer.class)
-    @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "memory")
+    @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "memory", matchIfMissing = true)
     static class MemoryConfiguration {
 
         @Bean

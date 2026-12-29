@@ -6,7 +6,6 @@ import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -31,9 +30,9 @@ class InMemoryLockAcquirerTest {
     @Test
     void 持有期间其他线程获取超时报错() throws Exception {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), null))) {
+        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, 0))) {
             CompletableFuture<Boolean> other = tryAcquireAsync(acquirer,
-                    request(List.of(ORDER), Duration.ofMillis(30), null));
+                    request(List.of(ORDER), 30, 0));
             assertThatThrownBy(() -> other.get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(IllegalStateException.class)
@@ -44,21 +43,21 @@ class InMemoryLockAcquirerTest {
     @Test
     void 释放后其他线程可获取() throws Exception {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), null))) {
+        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, 0))) {
             assertThat(lock.isHeldByCurrentThread()).isTrue();
         }
         CompletableFuture<Boolean> other = tryAcquireAsync(acquirer,
-                request(List.of(ORDER), Duration.ofMillis(200), null));
+                request(List.of(ORDER), 200, 0));
         assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
     void 租期到期后其他线程可抢占() throws Exception {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), Duration.ofMillis(80)))) {
+        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, 80))) {
             Thread.sleep(150);
             CompletableFuture<Boolean> other = tryAcquireAsync(acquirer,
-                    request(List.of(ORDER), Duration.ofMillis(200), null));
+                    request(List.of(ORDER), 200, 0));
             assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
         }
     }
@@ -66,11 +65,11 @@ class InMemoryLockAcquirerTest {
     @Test
     void 原持有者过期后释放不误删新持有者锁() throws Exception {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        DistributedLock first = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), Duration.ofMillis(60)));
+        DistributedLock first = acquirer.acquire(request(List.of(ORDER), 200, 60));
         CountDownLatch secondAcquired = new CountDownLatch(1);
         CountDownLatch releaseSecond = new CountDownLatch(1);
         CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> {
-            try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(500), null))) {
+            try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 500, 0))) {
                 secondAcquired.countDown();
                 try {
                     releaseSecond.await(2, TimeUnit.SECONDS);
@@ -85,7 +84,7 @@ class InMemoryLockAcquirerTest {
         assertThat(secondAcquired.await(1, TimeUnit.SECONDS)).isTrue();
         first.close();
         CompletableFuture<Boolean> third = tryAcquireAsync(acquirer,
-                request(List.of(ORDER), Duration.ofMillis(30), null));
+                request(List.of(ORDER), 30, 0));
         assertThatThrownBy(() -> third.get(2, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .hasCauseInstanceOf(IllegalStateException.class)
@@ -97,13 +96,13 @@ class InMemoryLockAcquirerTest {
     @Test
     void 同线程可重入但不延长租期() throws Exception {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        LockRequest lease = request(List.of(ORDER), Duration.ofMillis(200), Duration.ofMillis(120));
+        LockRequest lease = request(List.of(ORDER), 200, 120);
         DistributedLock lock = acquirer.acquire(lease);
         Thread.sleep(80);
         lock.lock();
         Thread.sleep(80);
         CompletableFuture<Boolean> other = tryAcquireAsync(acquirer,
-                request(List.of(ORDER), Duration.ofMillis(200), null));
+                request(List.of(ORDER), 200, 0));
         assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
         lock.close();
     }
@@ -112,7 +111,7 @@ class InMemoryLockAcquirerTest {
     void 联锁按声明顺序获取并输出明文() {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
         try (DistributedLock lock = acquirer.acquire(
-                request(List.of(ORDER, STOCK), Duration.ofMillis(200), null))) {
+                request(List.of(ORDER, STOCK), 200, 0))) {
             assertThat(lock.identity()).containsSubsequence("order:o1", "stock:s1");
         }
     }
@@ -122,17 +121,17 @@ class InMemoryLockAcquirerTest {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
         CountDownLatch secondHeld = new CountDownLatch(1);
         CompletableFuture<Boolean> holder = CompletableFuture.supplyAsync(() -> {
-            try (DistributedLock lock = acquirer.acquire(request(List.of(STOCK), Duration.ofMillis(500), null))) {
+            try (DistributedLock lock = acquirer.acquire(request(List.of(STOCK), 500, 0))) {
                 secondHeld.countDown();
                 sleep(200);
                 return true;
             }
         });
         assertThat(secondHeld.await(1, TimeUnit.SECONDS)).isTrue();
-        assertThatThrownBy(() -> acquirer.acquire(request(List.of(ORDER, STOCK), Duration.ofMillis(30), null)))
+        assertThatThrownBy(() -> acquirer.acquire(request(List.of(ORDER, STOCK), 30, 0)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Lock acquire timed out");
-        try (DistributedLock free = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(30), null))) {
+        try (DistributedLock free = acquirer.acquire(request(List.of(ORDER), 30, 0))) {
             assertThat(free.isHeldByCurrentThread()).isTrue();
         }
         assertThat(holder.get(2, TimeUnit.SECONDS)).isTrue();
@@ -141,7 +140,7 @@ class InMemoryLockAcquirerTest {
     @Test
     void 非持有线程释放锁时报错() {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), null))) {
+        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, 0))) {
             CompletableFuture<Void> other = CompletableFuture.runAsync(lock::unlock);
             assertThatThrownBy(() -> other.get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
@@ -152,61 +151,56 @@ class InMemoryLockAcquirerTest {
     @Test
     void 明文与压缩key同时出现在诊断描述中() {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        assertThat(acquirer.describe(request(List.of(ORDER), Duration.ofMillis(200), null)))
+        assertThat(acquirer.describe(request(List.of(ORDER), 200, 0)))
                 .matches("order:o1 \\(order:[0-9a-f]{32}\\)");
     }
 
     @Test
     void 租期到期后关闭不抛异常() throws Exception {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
-        DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), Duration.ofMillis(60)));
+        DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, 60));
         Thread.sleep(120);
         assertThatCode(lock::close).doesNotThrowAnyException();
     }
 
     @Test
     void 超时时间为0时使用默认超时() throws Exception {
-        assertDefaultTimeoutUsed(new InMemoryLockAcquirer(), Duration.ZERO);
+        assertDefaultTimeoutUsed(new InMemoryLockAcquirer(), 0);
     }
 
     @Test
     void 超时时间为负数时使用默认超时() throws Exception {
-        assertDefaultTimeoutUsed(new InMemoryLockAcquirer(), Duration.ofMillis(-1));
+        assertDefaultTimeoutUsed(new InMemoryLockAcquirer(), -1);
     }
 
     @Test
     void 过期时间为0时使用默认过期() throws Exception {
-        assertDefaultExpireUsed(new InMemoryLockAcquirer(), Duration.ZERO);
+        assertDefaultExpireUsed(new InMemoryLockAcquirer(), 0);
     }
 
     @Test
     void 过期时间为负数时使用默认过期() throws Exception {
-        assertDefaultExpireUsed(new InMemoryLockAcquirer(), Duration.ofMillis(-1));
+        assertDefaultExpireUsed(new InMemoryLockAcquirer(), -1);
     }
 
-    @Test
-    void 过期时间为null时使用默认过期() throws Exception {
-        assertDefaultExpireUsed(new InMemoryLockAcquirer(), null);
-    }
-
-    private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, Duration timeout) throws Exception {
+    private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, long timeout) throws Exception {
         CountDownLatch held = new CountDownLatch(1);
         CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> {
-            try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), null))) {
+            try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, 0))) {
                 held.countDown();
                 sleep(80);
             }
         });
         assertThat(held.await(1, TimeUnit.SECONDS)).isTrue();
-        CompletableFuture<Boolean> other = tryAcquireAsync(acquirer, request(List.of(ORDER), timeout, null));
+        CompletableFuture<Boolean> other = tryAcquireAsync(acquirer, request(List.of(ORDER), timeout, 0));
         assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
         holder.get(2, TimeUnit.SECONDS);
     }
 
-    private static void assertDefaultExpireUsed(InMemoryLockAcquirer acquirer, Duration expire) throws Exception {
-        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), Duration.ofMillis(200), expire))) {
+    private static void assertDefaultExpireUsed(InMemoryLockAcquirer acquirer, long expire) throws Exception {
+        try (DistributedLock lock = acquirer.acquire(request(List.of(ORDER), 200, expire))) {
             CompletableFuture<Boolean> other = tryAcquireAsync(acquirer,
-                    request(List.of(ORDER), Duration.ofMillis(30), null));
+                    request(List.of(ORDER), 30, 0));
             assertThatThrownBy(() -> other.get(1, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(IllegalStateException.class)
@@ -222,7 +216,7 @@ class InMemoryLockAcquirerTest {
         });
     }
 
-    private static LockRequest request(List<LockIdentity> identities, Duration timeout, Duration expire) {
+    private static LockRequest request(List<LockIdentity> identities, long timeout, long expire) {
         return new LockRequest(identities, new LockProperties(timeout, expire));
     }
 

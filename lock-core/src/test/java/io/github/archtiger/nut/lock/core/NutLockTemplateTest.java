@@ -11,7 +11,6 @@ import io.github.archtiger.nut.lock.core.spec.LockSpec;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -30,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class NutLockTemplateTest {
 
-    private static final LockProperties PROPERTIES = new LockProperties(Duration.ofSeconds(2), null);
+    private static final LockProperties PROPERTIES = new LockProperties(2_000L, 0);
 
     private final CapturingInMemoryLockAcquirer acquirer = new CapturingInMemoryLockAcquirer();
 
@@ -112,7 +111,7 @@ class NutLockTemplateTest {
         CompletableFuture<Boolean> holding = CompletableFuture.supplyAsync(() -> {
             LockRequest request = new LockRequest(
                     List.of(new LockIdentity("order", List.of("o1"))),
-                    new LockProperties(Duration.ofSeconds(1), null));
+                    new LockProperties(1_000L, 0));
             try (DistributedLock lock = holder.acquire(request)) {
                 held.countDown();
                 try {
@@ -127,7 +126,7 @@ class NutLockTemplateTest {
         assertThat(held.await(1, TimeUnit.SECONDS)).isTrue();
         AtomicBoolean executed = new AtomicBoolean();
         assertThatThrownBy(() -> NutLockTemplate.with(holder).define(new OrderLock(), "o1")
-                .properties(new LockProperties(Duration.ofMillis(30), null))
+                .properties(new LockProperties(30, 0))
                 .run(() -> {
                     executed.set(true);
                     return "done";
@@ -157,7 +156,7 @@ class NutLockTemplateTest {
         return CompletableFuture.supplyAsync(() -> {
             LockRequest request = new LockRequest(
                     List.of(new LockIdentity("order", List.of(key))),
-                    new LockProperties(Duration.ZERO, null));
+                    new LockProperties(0, 0));
             try (DistributedLock lock = acquirer.acquire(request)) {
                 return true;
             }

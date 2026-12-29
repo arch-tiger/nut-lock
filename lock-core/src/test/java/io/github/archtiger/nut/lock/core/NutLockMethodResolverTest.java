@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -29,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class NutLockMethodResolverTest {
 
-    private static final LockProperties DEFAULTS = new LockProperties(Duration.ofSeconds(3), null);
+    private static final LockProperties DEFAULTS = new LockProperties(3_000L, 0);
 
     private final List<LockRequest> requests = new ArrayList<>();
 
@@ -111,7 +110,7 @@ class NutLockMethodResolverTest {
         Method method = method("customProperties", String.class);
         NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
         assertThat(requests.get(0).properties())
-                .isEqualTo(new LockProperties(Duration.ofMillis(500), Duration.ofMillis(1000)));
+                .isEqualTo(new LockProperties(500, 1000));
     }
 
     @Test
@@ -119,7 +118,7 @@ class NutLockMethodResolverTest {
         Method method = method("single", String.class);
         NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
         assertThat(requests.get(0).properties())
-                .isEqualTo(new LockProperties(DEFAULTS.timeout(), Duration.ofMillis(LockConstant.DEFAULT_EXPIRE)));
+                .isEqualTo(new LockProperties(DEFAULTS.timeout(), LockConstant.DEFAULT_EXPIRE));
     }
 
     @Test
@@ -190,16 +189,16 @@ class NutLockMethodResolverTest {
         Method method = method("negativeExpire", String.class);
         NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
         assertThat(requests.get(0).properties().expire())
-                .isEqualTo(Duration.ofMillis(LockConstant.DEFAULT_EXPIRE));
+                .isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
-    void 默认超时为null时使用默认超时() throws NoSuchMethodException {
+    void 默认属性为非正数时使用默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        NutLockMethodResolver.resolve(acquirer, new LockProperties(null, null), method, new Object[]{"o1"})
+        NutLockMethodResolver.resolve(acquirer, new LockProperties(0, -1), method, new Object[]{"o1"})
                 .run(() -> "o1");
-        assertThat(requests.get(0).properties().timeout())
-                .isEqualTo(Duration.ofMillis(LockConstant.DEFAULT_TIMEOUT));
+        assertThat(requests.get(0).properties())
+                .isEqualTo(new LockProperties(LockConstant.DEFAULT_TIMEOUT, LockConstant.DEFAULT_EXPIRE));
     }
 
     @Test
@@ -223,6 +222,14 @@ class NutLockMethodResolverTest {
         assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("valid Java identifier");
+    }
+
+    @Test
+    void 定位模式混用时抛错() throws NoSuchMethodException {
+        Method method = method("mixedMode", String.class, String.class);
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "s1"}))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mixed");
     }
 
     private static Method method(String name, Class<?>... paramTypes) throws NoSuchMethodException {
@@ -316,6 +323,14 @@ class NutLockMethodResolverTest {
         @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#abc")})
         String badFormat(String orderId) {
             return orderId;
+        }
+
+        @NutLock({
+                @NutLock.Item(definition = OrderIdLock.class, paramName = "0"),
+                @NutLock.Item(definition = SkuIdLock.class, paramName = "skuId")
+        })
+        String mixedMode(String orderId, String skuId) {
+            return orderId + ":" + skuId;
         }
     }
 }

@@ -15,7 +15,7 @@ import org.redisson.api.RedissonClient;
 /**
  * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock，联锁用 getMultiLock。
  * <p>
- * expire 为 null 或非正数时按默认过期时间释放；
+ * expire 为非正数时按默认过期时间释放；
  * timeout 作为 tryLock 的等待时间，超时未获取抛异常。
  *
  * @author LiXin

@@ -1,6 +1,10 @@
 package io.github.archtiger.nut.lock.starter;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
+import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
+import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.LockSpec;
 import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
 import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
 import org.apache.curator.framework.CuratorFramework;
@@ -54,6 +58,14 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
+    void 选择redis时不装配内存锁() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=redis")
+                .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
+                .run(context -> assertThat(context).doesNotHaveBean(InMemoryLockAcquirer.class));
+    }
+
+    @Test
     void 选择zookeeper且依赖齐备时注册CuratorLockAcquirer() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
@@ -62,10 +74,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 未配置backend时启动失败并提示配置键约束() {
-        contextRunner.run(context -> assertThat(context.getStartupFailure()).rootCause()
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("plant-zen.nut.lock.backend"));
+    void 未配置backend时默认装配内存锁() {
+        contextRunner.run(context -> assertThat(context).hasSingleBean(InMemoryLockAcquirer.class));
     }
 
     @Test
@@ -84,8 +94,67 @@ class NutLockAutoConfigurationTest {
                         .hasMessageContaining("must be 'redis', 'zookeeper' or 'memory'"));
     }
 
+    @Test
+    void 默认时长配置取全局常量() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .run(context -> assertThat(context.getBean(NutLockProperties.class))
+                        .extracting(NutLockProperties::getTimeout, NutLockProperties::getExpire)
+                        .containsExactly(LockConstant.DEFAULT_TIMEOUT, LockConstant.DEFAULT_EXPIRE));
+    }
+
+    @Test
+    void 自定义时长配置绑定到属性() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory",
+                        "plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
+                .run(context -> assertThat(context.getBean(NutLockProperties.class))
+                        .extracting(NutLockProperties::getTimeout, NutLockProperties::getExpire)
+                        .containsExactly(1000L, 5000L));
+    }
+
+    @Test
+    void LockDefinitionBean自动注册到缓存() {
+        AutoRegisteredLockDefinition bean = new AutoRegisteredLockDefinition();
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean(AutoRegisteredLockDefinition.class, () -> bean)
+                .run(context -> assertThat(LockDefinition.get(AutoRegisteredLockDefinition.class)).isSameAs(bean));
+    }
+
+    @Test
+    void 已手动注册的锁定义不被覆盖() {
+        ManualRegisteredLockDefinition manual = new ManualRegisteredLockDefinition();
+        LockDefinition.register(ManualRegisteredLockDefinition.class, () -> manual);
+        try {
+            ManualRegisteredLockDefinition bean = new ManualRegisteredLockDefinition();
+            contextRunner
+                    .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                    .withBean(ManualRegisteredLockDefinition.class, () -> bean)
+                    .run(context -> assertThat(LockDefinition.get(ManualRegisteredLockDefinition.class)).isSameAs(manual));
+        } finally {
+            LockDefinition.register(ManualRegisteredLockDefinition.class, () -> manual);
+        }
+    }
+
     private static <T> T stub(Class<T> type) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
                 (proxy, method, args) -> null));
+    }
+
+    static final class AutoRegisteredLockDefinition implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("自动注册").namespace("auto")
+                    .calculator(p -> KeyCalculator.keys(p));
+        }
+    }
+
+    static final class ManualRegisteredLockDefinition implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("手动注册").namespace("manual")
+                    .calculator(p -> KeyCalculator.keys(p));
+        }
     }
 }

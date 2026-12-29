@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 /**
  * 后端获取锁 SPI：接收 lock-core 解析出的加锁请求，执行实际获取并返回已持有的锁句柄。
  * <p>
- * 实现方对 timeout/expire 中 {@code <= 0} 的时长及为 null 的 expire 回退到
+ * 实现方对 timeout/expire 中 {@code <= 0} 的时长回退到
  * {@link io.github.archtiger.nut.lock.core.constant.LockConstant} 的默认常量；
  * 负责单锁与联锁分发及加锁失败异常抛出，
  * 「获取→执行→释放」的编排由 NutLockTemplate 承担。
