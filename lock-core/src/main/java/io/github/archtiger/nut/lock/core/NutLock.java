@@ -41,8 +41,7 @@ public @interface NutLock {
         Class<? extends LockDefinition<?>> definition();
 
         /**
-         * 传给锁键计算器的参数定位表达式：纯数字（形参索引，如 "0"）或合法 Java 标识符（形参名，如 "orderId"）；
-         * 同一方法内所有锁项的定位风格必须统一，不允许混用索引与形参名。
+         * 传给锁键计算器的参数定位：形参名（需 -parameters）或纯数字形参索引
          */
         String paramName();
     }

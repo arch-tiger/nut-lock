@@ -9,7 +9,6 @@ import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 
 import java.lang.reflect.Method;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -53,8 +52,6 @@ public final class NutLockMethodResolver {
         if (args.length != method.getParameterCount()) {
             throw new IllegalArgumentException("args length must match method parameter count: " + method);
         }
-        String[] paramNames = java.util.Arrays.stream(items).map(NutLock.Item::paramName).toArray(String[]::new);
-        MethodParamUtil.checkStyleConsistency(paramNames);
         NutLockTemplate.Builder builder = NutLockTemplate.with(acquirer)
                 .properties(resolveProperties(annotation, defaults));
         for (NutLock.Item item : items) {
@@ -101,13 +98,18 @@ public final class NutLockMethodResolver {
      * @return 已缓存的锁定义实例
      */
     private static LockDefinition<?> resolveDefinition(Class<? extends LockDefinition<?>> type) {
-        return LockDefinition.getOrThrow(type);
+        Objects.requireNonNull(type, "definition type must not be null");
+        LockDefinition<?> definition = LockDefinition.get(type);
+        if (definition == null) {
+            throw new IllegalStateException("LockDefinition is not registered: " + type.getName());
+        }
+        return definition;
     }
 
     /**
-     * 按形参名或索引从方法实参中定位锁参数对象。
+     * 按形参名或纯数字索引从方法实参中定位锁参数对象。
      *
-     * @param paramName 锁参数定位表达式：纯数字索引或形参名
+     * @param paramName 锁参数对应的方法形参名或纯数字索引
      * @param method    声明 {@link NutLock} 的方法
      * @param args      方法实参，与形参顺序一致
      * @return 锁参数对象
