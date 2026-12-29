@@ -29,6 +29,18 @@ public interface LockDefinition<T> {
     }
 
     /**
+     * 取已缓存的锁定义实例；未注册时抛 {@link IllegalStateException}，消息携带类型全限定名。
+     */
+    static <T extends LockDefinition<?>> T getOrThrow(Class<T> type) {
+        Objects.requireNonNull(type, "type must not be null");
+        T definition = type.cast(LockDefinitionCache.get(type));
+        if (definition == null) {
+            throw new IllegalStateException("LockDefinition is not registered: " + type.getName());
+        }
+        return definition;
+    }
+
+    /**
      * 获取锁定义实例；未注册时调用工厂创建并缓存。
      */
     static <T extends LockDefinition<?>> T register(Class<T> type, Supplier<? extends T> factory) {
