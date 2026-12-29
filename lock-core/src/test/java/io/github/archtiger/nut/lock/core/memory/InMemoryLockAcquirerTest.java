@@ -256,6 +256,22 @@ class InMemoryLockAcquirerTest {
         assertThat(held.lock().isLocked()).isFalse();
     }
 
+    @Test
+    void 空identities在获取锁前报错() {
+        InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
+        assertThatThrownBy(() -> acquirer.acquire(new LockRequest(List.of(), new LockProperties(0, 0))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("LockRequest requires at least one identity");
+    }
+
+    @Test
+    void nullIdentities在获取锁前报错() {
+        InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
+        assertThatThrownBy(() -> acquirer.acquire(new LockRequest(null, new LockProperties(0, 0))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("LockRequest requires at least one identity");
+    }
+
     private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, long timeout) throws Exception {
         CountDownLatch held = new CountDownLatch(1);
         CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> {

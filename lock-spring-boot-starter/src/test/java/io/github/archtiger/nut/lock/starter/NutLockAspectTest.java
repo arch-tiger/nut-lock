@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.starter;
 
+import io.github.archtiger.nut.lock.core.LockItem;
 import io.github.archtiger.nut.lock.core.NutLock;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
@@ -202,37 +203,37 @@ class NutLockAspectTest {
     static class TargetService {
         volatile boolean executed;
 
-        @NutLock({@NutLock.Item(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
         String single(String orderId) {
             return orderId;
         }
 
         @NutLock({
-                @NutLock.Item(definition = OrderLock.class, paramName = "orderId"),
-                @NutLock.Item(definition = StockLock.class, paramName = "skuId")
+                @LockItem(definition = OrderLock.class, paramName = "orderId"),
+                @LockItem(definition = StockLock.class, paramName = "skuId")
         })
         String multi(String orderId, String skuId) {
             return orderId + ":" + skuId;
         }
 
-        @NutLock(value = {@NutLock.Item(definition = OrderLock.class, paramName = "orderId")},
+        @NutLock(value = {@LockItem(definition = OrderLock.class, paramName = "orderId")},
                 timeout = 200, expire = 600)
         String customProperties(String orderId) {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
         String throwsChecked(String orderId) throws IOException {
             throw new IOException("boom");
         }
 
-        @NutLock({@NutLock.Item(definition = UnregisteredLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = UnregisteredLock.class, paramName = "orderId")})
         String withUnregistered(String orderId) {
             executed = true;
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
         String withTx(String orderId) {
             return orderId;
         }
@@ -244,7 +245,7 @@ class NutLockAspectTest {
 
     static class ApiImpl implements Api {
         @Override
-        @NutLock({@NutLock.Item(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
         public String execute(String orderId) {
             return orderId;
         }

@@ -262,31 +262,31 @@ class NutLockMethodResolverTest {
 
     private static final class Target {
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "orderId")})
         String single(String orderId) {
             return orderId;
         }
 
         @NutLock({
-                @NutLock.Item(definition = OrderIdLock.class, paramName = "orderId"),
-                @NutLock.Item(definition = SkuIdLock.class, paramName = "skuId")
+                @LockItem(definition = OrderIdLock.class, paramName = "orderId"),
+                @LockItem(definition = SkuIdLock.class, paramName = "skuId")
         })
         String multi(String orderId, String skuId) {
             return orderId + ":" + skuId;
         }
 
-        @NutLock(value = {@NutLock.Item(definition = OrderIdLock.class, paramName = "orderId")},
+        @NutLock(value = {@LockItem(definition = OrderIdLock.class, paramName = "orderId")},
                 timeout = 500, expire = 1000)
         String customProperties(String orderId) {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "missing")})
+        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "missing")})
         String missingParam(String orderId) {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = UnregisteredLock.class, paramName = "orderId")})
+        @NutLock({@LockItem(definition = UnregisteredLock.class, paramName = "orderId")})
         String unregistered(String orderId) {
             return orderId;
         }
@@ -296,12 +296,12 @@ class NutLockMethodResolverTest {
             return orderId;
         }
 
-        @NutLock(value = {@NutLock.Item(definition = OrderIdLock.class, paramName = "orderId")}, timeout = -1)
+        @NutLock(value = {@LockItem(definition = OrderIdLock.class, paramName = "orderId")}, timeout = -1)
         String negativeTimeout(String orderId) {
             return orderId;
         }
 
-        @NutLock(value = {@NutLock.Item(definition = OrderIdLock.class, paramName = "orderId")}, expire = -1)
+        @NutLock(value = {@LockItem(definition = OrderIdLock.class, paramName = "orderId")}, expire = -1)
         String negativeExpire(String orderId) {
             return orderId;
         }
@@ -310,24 +310,24 @@ class NutLockMethodResolverTest {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "1")})
+        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "1")})
         String byIndex(String cmd, String orderId) {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "5")})
+        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "5")})
         String indexOutOfBounds(String orderId) {
             return orderId;
         }
 
-        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#abc")})
+        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "#abc")})
         String badFormat(String orderId) {
             return orderId;
         }
 
         @NutLock({
-                @NutLock.Item(definition = OrderIdLock.class, paramName = "0"),
-                @NutLock.Item(definition = SkuIdLock.class, paramName = "skuId")
+                @LockItem(definition = OrderIdLock.class, paramName = "0"),
+                @LockItem(definition = SkuIdLock.class, paramName = "skuId")
         })
         String mixedMode(String orderId, String skuId) {
             return orderId + ":" + skuId;

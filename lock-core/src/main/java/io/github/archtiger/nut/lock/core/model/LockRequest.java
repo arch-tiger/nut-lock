@@ -14,6 +14,13 @@ public record LockRequest(
         List<LockIdentity> identities,
         LockProperties properties
 ) {
+    public LockRequest {
+        if (identities == null || identities.isEmpty()) {
+            throw new IllegalArgumentException("LockRequest requires at least one identity");
+        }
+        identities = List.copyOf(identities);
+    }
+
     /**
      * 是否联锁。identities.size() == 1 为单锁，> 1 为联锁。
      */

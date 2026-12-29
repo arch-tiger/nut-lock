@@ -2,22 +2,6 @@
 
 面向 Java 的方法级分布式锁库：业务方法通过 `@NutLock` 声明加锁需求，省去每次手写获取 Redisson / ZooKeeper 锁及 try-catch 加解锁模板的重复代码，由后端实现按统一契约执行加锁。
 
-## 核心规则
-
-- `@NutLock` 标注在方法上，运行期保留；`value()` 为 `@NutLock.Item` 数组，声明顺序即锁获取顺序，一项为单锁、多项为联锁。
-- `@NutLock.Item` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName` 指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或纯数字形参索引（如 `1`，不依赖编译形参名）；同一方法的所有 `paramName` 必须同为形参名或同为纯数字索引，禁止混用。
-- `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
-- `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
-- `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长回退全局默认后获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
-- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@NutLock.Item` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过 `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖。
-- `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的 `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入时启动报错提示依赖。`plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为 Bean。
-- `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` → `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面默认优先于 `@Transactional`，锁覆盖事务提交。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
-
-## 设计取舍
-
-- **不提供自动续期**：生产环境自动续期不可控，锁过期时间固定，不实现 watchdog 自动续期。由编排层在正常与异常路径统一 `unlock()` 释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
-- **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyCalculator` 纯 Java 方法，保证 key 逻辑可跳转、可单测、可 code review，避免 SpEL 上下文约定膨胀与腐化。
-
 ## 环境要求
 
 - JDK 17 及以上
@@ -114,7 +98,7 @@ LockDefinition.register(StockDeductLock.class, () -> new StockDeductLock());
 
 ```java
 @NutLock({
-    @NutLock.Item(definition = OrderCreateLock.class, paramName = "orderLockParam")
+    @LockItem(definition = OrderCreateLock.class, paramName = "orderLockParam")
 })
 public void createOrder(OrderCmd cmd, OrderLockParam orderLockParam) {
     // 业务处理
@@ -125,8 +109,8 @@ public void createOrder(OrderCmd cmd, OrderLockParam orderLockParam) {
 
 ```java
 @NutLock({
-    @NutLock.Item(definition = OrderCreateLock.class, paramName = "orderLockParam"),
-    @NutLock.Item(definition = StockDeductLock.class, paramName = "stockLockParam")
+    @LockItem(definition = OrderCreateLock.class, paramName = "orderLockParam"),
+    @LockItem(definition = StockDeductLock.class, paramName = "stockLockParam")
 })
 public void createOrderWithStock(OrderCmd cmd,
                                  OrderLockParam orderLockParam,
@@ -139,7 +123,7 @@ public void createOrderWithStock(OrderCmd cmd,
 
 ```java
 @NutLock({
-    @NutLock.Item(definition = OrderCreateLock.class, paramName = "param")
+    @LockItem(definition = OrderCreateLock.class, paramName = "param")
 })
 public void payOrder(OrderLockParam param) { ... }
 ```
@@ -165,6 +149,35 @@ NutLockMethodResolver.resolve(acquirer, defaults, method, args)
 - `timeout` / `expire` 为 0 或负数均走全局默认。
 
 后端实现见 `lock-redisson` 与 `lock-curator`，`lock-spring-boot-starter` 按配置装配 `LockAcquirer`。
+
+## 核心规则
+
+- `@NutLock` 标注在方法上，运行期保留；`value()` 为 `@LockItem` 数组，声明顺序即锁获取顺序，一项为单锁、多项为联锁。
+- `@LockItem` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName` 指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或纯数字形参索引（如 `1`，不依赖编译形参名）；同一方法的所有 `paramName` 必须同为形参名或同为纯数字索引，禁止混用。
+- `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
+- `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元，`identities` 至少一项，为 `null` 或空列表属配置错误、构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
+- `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长回退全局默认后获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
+- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过 `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖。
+- `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的 `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入时启动报错提示依赖。`plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为 Bean。
+- `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` → `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面默认优先于 `@Transactional`，锁覆盖事务提交。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
+
+## 设计取舍
+
+- **不提供自动续期**：生产环境自动续期不可控，锁过期时间固定，不实现 watchdog 自动续期。由编排层在正常与异常路径统一 `unlock()` 释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
+- **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyCalculator` 纯 Java 方法，保证 key 逻辑可跳转、可单测、可 code review，避免 SpEL 上下文约定膨胀与腐化。
+
+## 后端实现差异
+
+| 对比项 | 内存（`memory`） | Redisson（`redis`） | Curator（`zookeeper`） |
+| :--- | :--- | :--- | :--- |
+| 互斥范围 | 当前 JVM 进程内 | Redis 跨实例 | ZooKeeper 跨实例 |
+| 锁 key | `namespace:<32位十六进制>` | `namespace:<32位十六进制>` | `/namespace/<32位十六进制>` |
+| 过期依据 | 固定 `expire`，到期换新 `ReentrantLock`，不续期 | 固定 `expire`（`leaseTime`），不启用 watchdog | `expire` 不参与加锁，依赖 ZK 临时顺序节点与会话存活 |
+| 联锁 `timeout` | 每把各等 `timeout`，总等待可达 N×`timeout` | 整批共享 `remainTime`，总等待受 `timeout` 约束 | 每把各等 `timeout`，总等待可达 N×`timeout` |
+| 联锁 `unlock` | 逆序释放并校验全部成功，少一把即抛 `IllegalMonitorStateException` | `RedissonMultiLock.unlock()` 逐把释放，任一把抛 `IllegalMonitorStateException` 即中断遍历，其余子锁由 `expire` 兜底 | 先要求全部持有，否则抛 `IllegalMonitorStateException`；通过后逆序逐把释放并忽略单把失败 |
+| 持有状态判定 | 全部租期未到期且仍为当前映射、当前线程持有 | 各子锁 `isHeldByCurrentThread` 全为真 | 各 `InterProcessMutex.isOwnedByCurrentThread()` 全为真 |
+
+> 联锁 `timeout` 与联锁 `unlock` 两行记录的是当前实现差异，尚未统一为跨后端契约。
 
 ## 文档
 

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 方法级注解解析器：按方法入参收集 {@link NutLock} / {@link NutLock.Item} 的锁定义、锁参数与属性，返回 {@link NutLockTemplate.Builder} 供调用方执行。
+ * 方法级注解解析器：按方法入参收集 {@link NutLock} / {@link LockItem} 的锁定义、锁参数与属性，返回 {@link NutLockTemplate.Builder} 供调用方执行。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -26,7 +26,7 @@ public final class NutLockMethodResolver {
     }
 
     /**
-     * 按方法入参解析 {@link NutLock} / {@link NutLock.Item}，校验注解声明并组装加锁构建器。
+     * 按方法入参解析 {@link NutLock} / {@link LockItem}，校验注解声明并组装加锁构建器。
      *
      * @param acquirer 后端获取锁 SPI
      * @param defaults 全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
@@ -45,15 +45,15 @@ public final class NutLockMethodResolver {
         if (annotation == null) {
             throw new IllegalStateException("@NutLock is missing on method " + method);
         }
-        NutLock.Item[] items = annotation.value();
+        LockItem[] items = annotation.value();
         if (items.length == 0) {
-            throw new IllegalStateException("@NutLock requires at least one @NutLock.Item");
+            throw new IllegalStateException("@NutLock requires at least one @LockItem");
         }
         if (args.length != method.getParameterCount()) {
             throw new IllegalArgumentException("args length must match method parameter count: " + method);
         }
         List<Object> params = MethodParamUtil.resolveAll(
-                Arrays.stream(items).map(NutLock.Item::paramName).toList(), method, args);
+                Arrays.stream(items).map(LockItem::paramName).toList(), method, args);
         NutLockTemplate.PropertiesStep step = addItem(NutLockTemplate.with(acquirer), items[0], params.get(0));
         for (int i = 1; i < items.length; i++) {
             step = addItem(step, items[i], params.get(i));
@@ -78,13 +78,13 @@ public final class NutLockMethodResolver {
      * 解析单个锁项并加入加锁构建器。
      *
      * @param step  当前定义步骤
-     * @param item  单个 {@link NutLock.Item} 声明
+     * @param item  单个 {@link LockItem} 声明
      * @param param 已按 {@code item.paramName} 定位好的锁参数对象
      * @return 属性步骤
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static NutLockTemplate.PropertiesStep addItem(NutLockTemplate.DefineStep step,
-                                                          NutLock.Item item, Object param) {
+                                                          LockItem item, Object param) {
         LockDefinition definition = LockDefinition.getOrThrow(item.definition());
         return step.define(definition, param);
     }

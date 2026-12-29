@@ -14,4 +14,7 @@ public record LockIdentity(
         String namespace,
         List<String> parts
 ) {
+    public LockIdentity {
+        parts = List.copyOf(parts);
+    }
 }
