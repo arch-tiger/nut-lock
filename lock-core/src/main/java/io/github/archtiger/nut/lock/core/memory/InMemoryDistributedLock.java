@@ -16,11 +16,13 @@ public class InMemoryDistributedLock implements DistributedLock {
     private final InMemoryLockAcquirer acquirer;
     private final String identity;
     private final List<Lease> held;
+    private final long fencingToken;
 
-    InMemoryDistributedLock(InMemoryLockAcquirer acquirer, List<Lease> held, String identity) {
+    InMemoryDistributedLock(InMemoryLockAcquirer acquirer, List<Lease> held, String identity, long fencingToken) {
         this.acquirer = acquirer;
         this.held = List.copyOf(held);
         this.identity = identity;
+        this.fencingToken = fencingToken;
     }
 
     @Override
@@ -38,5 +40,10 @@ public class InMemoryDistributedLock implements DistributedLock {
     @Override
     public String identity() {
         return identity;
+    }
+
+    @Override
+    public long fencingToken() {
+        return fencingToken;
     }
 }

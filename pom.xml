@@ -57,6 +57,7 @@
         <curator.version>5.9.0</curator.version>
         <aspectj.version>1.9.22</aspectj.version>
         <assertj.version>3.26.3</assertj.version>
+        <lombok.version>1.18.34</lombok.version>
         <logback.version>1.5.38</logback.version>
         <!-- SLF4J 基线：与 logback 1.5.38 对齐为 2.0.17，运行期绑定由应用方决定 -->
         <slf4j.version>2.0.17</slf4j.version>
@@ -146,6 +147,11 @@
                 <artifactId>assertj-core</artifactId>
                 <version>${assertj.version}</version>
             </dependency>
+            <dependency>
+                <groupId>org.projectlombok</groupId>
+                <artifactId>lombok</artifactId>
+                <version>${lombok.version}</version>
+            </dependency>
             <!-- starter 测试期日志实现：收敛负向用例的 Spring 启动失败 WARN，slf4j-api 已由根 pom 统一管理 -->
             <dependency>
                 <groupId>ch.qos.logback</groupId>
@@ -168,6 +174,13 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
             <optional>true</optional>
+        </dependency>
+        <!-- 编译期代码生成：所有子模块共享，optional 不传递给下游；字节码已生成 getter/setter，下游无需装 lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
 

@@ -97,6 +97,13 @@ public final class NutLockTemplate {
          * @return 执行步骤
          */
         Builder properties(LockProperties properties);
+
+        /**
+         * 启用 fencing token，覆盖全局默认值。
+         *
+         * @return 执行步骤
+         */
+        Builder fencingEnabled();
     }
 
     /**
@@ -142,6 +149,16 @@ public final class NutLockTemplate {
         @Override
         public Builder properties(LockProperties properties) {
             this.properties = properties;
+            return this;
+        }
+
+        @Override
+        public Builder fencingEnabled() {
+            this.properties = new LockProperties(
+                    properties.timeout(),
+                    properties.expire(),
+                    true
+            );
             return this;
         }
 

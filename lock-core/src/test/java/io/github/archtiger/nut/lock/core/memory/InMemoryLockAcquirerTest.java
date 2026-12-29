@@ -225,7 +225,7 @@ class InMemoryLockAcquirerTest {
         Lease held = new Lease("held", new ReentrantLock(), Long.MAX_VALUE, 1);
         Lease unheld = new Lease("unheld", new ReentrantLock(), Long.MAX_VALUE, 2);
         held.lock().lock();
-        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld), "test");
+        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld), "test", -1);
 
         assertThatThrownBy(lock::unlock)
                 .isInstanceOf(IllegalMonitorStateException.class)
@@ -238,7 +238,7 @@ class InMemoryLockAcquirerTest {
         Lease held = new Lease("held", new ReentrantLock(), Long.MAX_VALUE, 1);
         Lease unheld = new Lease("unheld", new ReentrantLock(), Long.MAX_VALUE, 2);
         held.lock().lock();
-        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld), "test");
+        DistributedLock lock = new InMemoryDistributedLock(acquirer, List.of(held, unheld), "test", -1);
 
         assertThatThrownBy(lock::unlock).isInstanceOf(IllegalMonitorStateException.class);
         assertThat(held.lock().isLocked()).isFalse();

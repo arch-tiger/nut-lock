@@ -5,6 +5,7 @@
 ## 一、职责边界
 
 - starter 只做后端条件装配、模块缺失校验、`LockDefinition` Bean 自动注册与 `@NutLock` AOP 拦截，不持有业务状态，不注册 `NutLockTemplate`。
+- 编程式加锁的 Bean 入口为 `NutLockOperations`：构造时注入当前后端 `LockAcquirer`，方法转发给 `NutLockTemplate.with(acquirer)`；业务侧注入该入口，不直接碰 SPI 层。
 - 后端模块 `lock-redisson`、`lock-curator` 以 `optional` 依赖引入，由应用按需添加；客户端 API 由后端模块传递，starter 不直接依赖第三方客户端库。
 
 ## 二、装配方式

@@ -84,6 +84,14 @@ public class NutLockAutoConfiguration {
     }
 
     /**
+     * 编程式加锁的 Bean 形态：绑定当前后端 LockAcquirer，业务侧直接注入使用。
+     */
+    @Bean
+    NutLockOperations nutLockOperations(LockAcquirer acquirer) {
+        return new NutLockOperations(acquirer);
+    }
+
+    /**
      * Redis 后端装配：backend=redis 且存在 Redisson 模块，缺少 RedissonClient Bean 时启动报错。
      *
      * @author LiXin

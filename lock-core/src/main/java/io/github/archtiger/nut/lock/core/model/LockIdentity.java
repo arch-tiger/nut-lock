@@ -2,6 +2,7 @@ package io.github.archtiger.nut.lock.core.model;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
+import lombok.Builder;
 
 import java.util.List;
 import java.util.Objects;
@@ -15,6 +16,7 @@ import java.util.Objects;
  * @author LiXin
  * @since 2026/12/28
  */
+@Builder
 public record LockIdentity(
         String namespace,
         List<String> parts,
@@ -49,40 +51,5 @@ public record LockIdentity(
      */
     public LockIdentity(String namespace, List<String> parts) {
         this(namespace, parts, null);
-    }
-
-    /**
-     * 创建锁身份构建器，压缩摘要在 build 时统一派生。
-     */
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * 锁身份构建器。
-     *
-     * @author LiXin
-     * @since 2026/12/29
-     */
-    public static final class Builder {
-        private String namespace;
-        private List<String> parts;
-
-        private Builder() {
-        }
-
-        public Builder namespace(String namespace) {
-            this.namespace = namespace;
-            return this;
-        }
-
-        public Builder parts(List<String> parts) {
-            this.parts = parts;
-            return this;
-        }
-
-        public LockIdentity build() {
-            return new LockIdentity(namespace, parts);
-        }
     }
 }

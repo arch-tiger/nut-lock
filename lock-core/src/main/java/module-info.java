@@ -6,6 +6,7 @@ module io.github.archtiger.nut.lock.core {
     requires org.jspecify;
     requires org.slf4j;
     requires net.openhft.hashing;
+    requires static lombok;
 
     exports io.github.archtiger.nut.lock.core;
     exports io.github.archtiger.nut.lock.core.constant;
