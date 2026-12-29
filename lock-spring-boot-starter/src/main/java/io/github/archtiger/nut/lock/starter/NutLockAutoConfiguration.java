@@ -4,11 +4,10 @@ import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
 import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.curator.framework.CuratorFramework;
 import org.aspectj.lang.annotation.Aspect;
 import org.redisson.api.RedissonClient;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -29,11 +28,10 @@ import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
  * @author LiXin
  * @since 2026/12/28
  */
+@Slf4j
 @AutoConfiguration
 @EnableConfigurationProperties(NutLockProperties.class)
 public class NutLockAutoConfiguration {
-
-    private static final Logger log = LoggerFactory.getLogger(NutLockAutoConfiguration.class);
 
     private static final String REDISSON_ACQUIRER_CLASS = "io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer";
     private static final String CURATOR_ACQUIRER_CLASS = "io.github.archtiger.nut.lock.curator.CuratorLockAcquirer";

@@ -1,6 +1,6 @@
 package io.github.archtiger.nut.lock.redisson;
 
-import io.github.archtiger.nut.lock.core.spec.DistributedLock;
+import io.github.archtiger.nut.lock.core.spec.AbstractDistributedLock;
 import org.redisson.api.RLock;
 
 /**
@@ -10,14 +10,13 @@ import org.redisson.api.RLock;
  * @author LiXin
  * @since 2026/12/28
  */
-public class RedissonDistributedLock implements DistributedLock {
+public class RedissonDistributedLock extends AbstractDistributedLock {
 
     private final RLock delegate;
-    private final String identity;
 
     public RedissonDistributedLock(RLock delegate, String identity) {
+        super(identity);
         this.delegate = delegate;
-        this.identity = identity;
     }
 
     @Override
@@ -28,10 +27,5 @@ public class RedissonDistributedLock implements DistributedLock {
     @Override
     public boolean isHeldByCurrentThread() {
         return delegate.isHeldByCurrentThread();
-    }
-
-    @Override
-    public String identity() {
-        return identity;
     }
 }

@@ -13,11 +13,25 @@
 - `NutLock` / `LockItem`：方法级注解，`@NutLock.value()` 收集 `@LockItem` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
 - `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.get()` 取锁定义实例并解析 `LockProperties`，返回 `NutLockTemplate.Builder`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表 + 派生压缩摘要），由注解解析后产出；`compressedParts()` 为构造期派生的片段拼接压缩摘要，后端仅决定与 namespace 的组合方式。
-- `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时执行端按默认时长处理。
-- `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
-- 三个 model record 均提供 `builder()`：构建器只收集字段，校验与 `compressedParts` 派生仍由构造器统一完成。
+- `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时执行端按默认时长处理；`fencingEnabled` 控制后端是否启用 fencing 机制，默认 `false`。
+- `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。三个 model record 均不提供 Builder，构造器直接收集字段。
 
-## 三、注解属性规模
+## 三、fencing token
+
+- `fencingEnabled` 是后端内部开关：启用时 Redisson 后端委托原生 `RFencedLock`，token 由后端生成但不向上暴露；未启用时走普通 `getLock`。
+- **编程式**：`NutLockTemplate.Builder.fencingEnabled()` 链式调用开启，编排层自主决定，可按锁单独覆盖。
+- **注解式**：`@NutLock` 不设 fencing 属性，走 yml 全局配置 `plant-zen.nut.lock.fencing-enabled`；注解不支持单锁覆盖，需要单锁控制时改用编程式 API。
+- 设计动机：boolean 默认值无法区分"没设走全局"与"显式 false 覆盖全局"，注解式避免此歧义，单锁覆盖归编程式。
+
+### 各后端 fencing 语义
+
+| 后端 | `fencingEnabled=true` 时的行为 | 原因 |
+| :--- | :--- | :--- |
+| Redisson | 走 `redisson.getFencedLock(key)`，token 由 Redis 原生生成 | Redis 锁有租约过期，旧持有者从停顿恢复后需存储侧校验 token 拒绝过期写入 |
+| Curator | 不做额外动作 | ZK 临时顺序节点 sequence 号天然单调递增，会话失效即释放，无租约过期场景，sequence 号天然承担 fencing 水位 |
+| 内存 | 不做额外动作 | 单进程内 `ReentrantLock`，Lease 替换已保证互斥，无独立存储侧需要校验 token |
+
+## 四、注解属性规模
 
 注解的开关属性（在有限选项间做选择的属性，如 `autoRenewal`、`LockMode { READ, WRITE }` 等）不超过 3 个：
 

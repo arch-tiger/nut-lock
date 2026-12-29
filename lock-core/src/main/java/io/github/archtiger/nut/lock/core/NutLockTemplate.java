@@ -7,8 +7,7 @@ import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.LockSpec;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,9 +30,8 @@ import java.util.stream.Collectors;
  * @author LiXin
  * @since 2026/12/28
  */
+@Slf4j
 public final class NutLockTemplate {
-
-    private static final Logger LOG = LoggerFactory.getLogger(NutLockTemplate.class);
 
     /**
      * 已擦除泛型的待计算锁定义持有项，run 时调用 calculator 计算 key 片段。
@@ -188,7 +186,7 @@ public final class NutLockTemplate {
          * 输出锁的明文与压缩 key 后委托后端获取，便于加锁失败时定位。
          */
         private DistributedLock acquire(LockRequest request) {
-            LOG.info("Acquiring distributed lock: {}", acquirer.describe(request));
+            log.info("Acquiring distributed lock: {}", acquirer.describe(request));
             return acquirer.acquire(request);
         }
 
@@ -199,7 +197,7 @@ public final class NutLockTemplate {
             try {
                 lock.unlock();
             } catch (RuntimeException e) {
-                LOG.warn("Failed to release distributed lock: {}", lock.identity(), e);
+                log.warn("Failed to release distributed lock: {}", lock.identity(), e);
             }
         }
 

@@ -1,6 +1,8 @@
 package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -9,6 +11,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @author LiXin
  * @since 2026/12/28
  */
+@Setter
+@Getter
 @ConfigurationProperties(prefix = "plant-zen.nut.lock")
 public class NutLockProperties {
 
@@ -21,35 +25,4 @@ public class NutLockProperties {
     private long expire = LockConstant.DEFAULT_EXPIRE;
     private boolean fencingEnabled = false;
 
-    public String getBackend() {
-        return backend;
-    }
-
-    public void setBackend(String backend) {
-        this.backend = backend;
-    }
-
-    public long getTimeout() {
-        return timeout;
-    }
-
-    public void setTimeout(long timeout) {
-        this.timeout = timeout;
-    }
-
-    public long getExpire() {
-        return expire;
-    }
-
-    public void setExpire(long expire) {
-        this.expire = expire;
-    }
-
-    public boolean isFencingEnabled() {
-        return fencingEnabled;
-    }
-
-    public void setFencingEnabled(boolean fencingEnabled) {
-        this.fencingEnabled = fencingEnabled;
-    }
 }

@@ -47,8 +47,7 @@ public class InMemoryLockAcquirer implements LockAcquirer {
         if (held == null) {
             throw new IllegalStateException("Lock acquire timed out: " + identity);
         }
-        long token = properties.fencingEnabled() ? SEQUENCE.incrementAndGet() : -1;
-        return new InMemoryDistributedLock(this, held, identity, token);
+        return new InMemoryDistributedLock(this, held, identity);
     }
 
     @Override

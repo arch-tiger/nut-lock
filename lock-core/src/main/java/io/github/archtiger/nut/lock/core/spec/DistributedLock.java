@@ -32,14 +32,4 @@ public interface DistributedLock {
      * @return 持有返回 true
      */
     boolean isHeldByCurrentThread();
-
-    /**
-     * 返回本次加锁分配的 fencing token，单调递增。
-     * 未启用 fencing 时返回 -1，业务可据此判断是否需要校验 token。
-     *
-     * @return fencing token，未启用返回 -1
-     */
-    default long fencingToken() {
-        return -1;
-    }
 }

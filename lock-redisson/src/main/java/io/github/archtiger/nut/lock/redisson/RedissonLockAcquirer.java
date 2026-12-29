@@ -11,10 +11,11 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
 /**
- * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock，联锁用 getMultiLock。
+ * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock/getFencedLock，联锁用 getMultiLock。
  * <p>
  * expire 为非正数时按默认过期时间释放；
  * timeout 作为 tryLock 的等待时间，超时未获取抛异常。
+ * fencing 启用时委托 Redisson 原生 RFencedLock，token 由后端生成但不向上暴露。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -29,8 +30,12 @@ public class RedissonLockAcquirer implements LockAcquirer {
 
     @Override
     public DistributedLock acquire(LockRequest request) {
-        RLock lock = request.isMultiLock() ? multiLock(request) : singleLock(request);
         LockProperties properties = request.properties();
+        boolean fencing = properties.fencingEnabled();
+        RLock[] delegates = request.identities().stream()
+                .map(id -> lockForKey(id, fencing))
+                .toArray(RLock[]::new);
+        RLock lock = request.isMultiLock() ? redisson.getMultiLock(delegates) : delegates[0];
         boolean acquired = tryAcquire(lock, LockTimeUtil.timeout(properties), LockTimeUtil.expire(properties));
         if (!acquired) {
             throw new IllegalStateException("Lock acquire timed out: " + describe(request));
@@ -39,21 +44,11 @@ public class RedissonLockAcquirer implements LockAcquirer {
     }
 
     /**
-     * 取单把 RLock：identities 仅一项时使用。
+     * 按 fencing 开关取对应 RLock：启用时返回 RFencedLock，普通 tryLock 路径同样会触发 token 自增。
      */
-    private RLock singleLock(LockRequest request) {
-        LockIdentity identity = request.identities().get(0);
-        return redisson.getLock(toCompressedKey(identity));
-    }
-
-    /**
-     * 组装联锁 RMultiLock：identities 按声明顺序转为 RLock 数组，获取与释放均按此顺序。
-     */
-    private RLock multiLock(LockRequest request) {
-        RLock[] locks = request.identities().stream()
-                .map(id -> redisson.getLock(toCompressedKey(id)))
-                .toArray(RLock[]::new);
-        return redisson.getMultiLock(locks);
+    private RLock lockForKey(LockIdentity id, boolean fencing) {
+        String key = toCompressedKey(id);
+        return fencing ? redisson.getFencedLock(key) : redisson.getLock(key);
     }
 
     /**

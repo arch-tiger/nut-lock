@@ -57,7 +57,7 @@
         <curator.version>5.9.0</curator.version>
         <aspectj.version>1.9.22</aspectj.version>
         <assertj.version>3.26.3</assertj.version>
-        <lombok.version>1.18.34</lombok.version>
+        <lombok.version>1.18.48</lombok.version>
         <logback.version>1.5.38</logback.version>
         <!-- SLF4J 基线：与 logback 1.5.38 对齐为 2.0.17，运行期绑定由应用方决定 -->
         <slf4j.version>2.0.17</slf4j.version>
@@ -193,6 +193,13 @@
                     <version>${maven-compiler-plugin.version}</version>
                     <configuration>
                         <parameters>true</parameters>
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>${lombok.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
                     </configuration>
                 </plugin>
             </plugins>
