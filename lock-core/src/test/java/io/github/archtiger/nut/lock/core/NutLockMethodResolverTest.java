@@ -179,6 +179,40 @@ class NutLockMethodResolverTest {
     }
 
     @Test
+    void 索引定位解析对应实参() throws NoSuchMethodException {
+        Method method = method("indexed", String.class, String.class);
+        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "s1"})
+                .run(() -> "o1");
+        assertThat(requests.get(0).identities()).containsExactly(new LockIdentity("order", List.of("o1")));
+    }
+
+    @Test
+    void 联锁全部使用索引定位() throws NoSuchMethodException {
+        Method method = method("multiIndexed", String.class, String.class);
+        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "s1"})
+                .run(() -> "o1:s1");
+        assertThat(requests.get(0).identities()).containsExactly(
+                new LockIdentity("order", List.of("o1")),
+                new LockIdentity("sku", List.of("s1")));
+    }
+
+    @Test
+    void 混写索引与形参名时报错() throws NoSuchMethodException {
+        Method method = method("mixed", String.class, String.class);
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "s1"}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("style must be consistent");
+    }
+
+    @Test
+    void paramName格式非法时报错() throws NoSuchMethodException {
+        Method method = method("illegalFormat", String.class);
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("numeric index or a valid Java identifier");
+    }
+
+    @Test
     void timeout为负数时使用全局默认超时() throws NoSuchMethodException {
         Method method = method("negativeTimeout", String.class);
         NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
@@ -277,6 +311,32 @@ class NutLockMethodResolverTest {
         }
 
         String plain(String orderId) {
+            return orderId;
+        }
+
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "0")})
+        String indexed(String orderId, String skuId) {
+            return orderId;
+        }
+
+        @NutLock({
+                @NutLock.Item(definition = OrderIdLock.class, paramName = "0"),
+                @NutLock.Item(definition = SkuIdLock.class, paramName = "1")
+        })
+        String multiIndexed(String orderId, String skuId) {
+            return orderId + ":" + skuId;
+        }
+
+        @NutLock({
+                @NutLock.Item(definition = OrderIdLock.class, paramName = "0"),
+                @NutLock.Item(definition = SkuIdLock.class, paramName = "skuId")
+        })
+        String mixed(String orderId, String skuId) {
+            return orderId + ":" + skuId;
+        }
+
+        @NutLock({@NutLock.Item(definition = OrderIdLock.class, paramName = "#abc")})
+        String illegalFormat(String orderId) {
             return orderId;
         }
     }
