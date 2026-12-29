@@ -138,9 +138,11 @@ class NutLockAspectTest {
 
     private static CompletableFuture<Boolean> tryAcquireAsync(LockAcquirer acquirer, LockIdentity identity) {
         return CompletableFuture.supplyAsync(() -> {
-            try (DistributedLock ignored = acquirer.acquire(
-                    new LockRequest(List.of(identity), new LockProperties(1, 0)))) {
+            DistributedLock lock = acquirer.acquire(new LockRequest(List.of(identity), new LockProperties(1, 0)));
+            try {
                 return true;
+            } finally {
+                lock.unlock();
             }
         });
     }

@@ -16,7 +16,17 @@
 - `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时执行端按默认时长处理。
 - `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
 
-## 三、注解默认值约定
+## 三、注解属性规模
+
+注解的开关属性（在有限选项间做选择的属性，如 `autoRenewal`、`LockMode { READ, WRITE }` 等）不超过 3 个：
+
+- 超过 3 个时优先考虑拆分注解或收敛到外部配置类，而非在注解上堆砌开关。
+- 带自由值的配置属性（如 `timeout` / `expire` 等 long/String 型）不计入此限额。
+- 当前 `@NutLock` 无开关属性（`value` / `timeout` / `expire` 均为配置属性），`@NutLock.Item` 同理。
+
+> 注：开关属性数量属于设计约定，不直接改变对外行为；新增开关时需评估是否触发此约束。
+
+## 四、注解默认值约定
 
 `NutLock.timeout` 与 `NutLock.expire` 的默认值为 `0`，语义为"缺省走全局默认"：
 
@@ -26,11 +36,11 @@
 
 > 注：默认值语义属于对外行为契约，本规范只解释实现侧如何判定；契约正文以 `README.md` 为准。
 
-## 四、record 注释
+## 五、record 注释
 
 `LockIdentity` / `LockProperties` / `LockRequest` 均为 record，组件字段注释统一写在类级 Javadoc 的 `@param`，不在组件声明处另写。
 
-## 五、空值约定
+## 六、空值约定
 
 - `LockProperties.timeout` 与 `expire` 均为毫秒 `long`，`<= 0` 时解析端与执行端统一回退默认时长。
 - 后端执行端对 `<= 0` 的时长统一回退全局默认常量，不抛异常。

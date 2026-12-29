@@ -15,7 +15,7 @@
 
 ## 设计取舍
 
-- **不提供自动续期**：锁过期时间固定，不实现 watchdog 自动续期。长事务请显式设置足够长的 `expire`（如数小时），并由 `try-with-resources` 在正常与异常路径统一释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
+- **不提供自动续期**：生产环境自动续期不可控，锁过期时间固定，不实现 watchdog 自动续期。由编排层在正常与异常路径统一 `unlock()` 释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
 - **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyCalculator` 纯 Java 方法，保证 key 逻辑可跳转、可单测、可 code review，避免 SpEL 上下文约定膨胀与腐化。
 
 ## 环境要求

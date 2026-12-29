@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 方法实参定位工具：按 {@code paramNames} 一次性从方法实参中取出锁参数对象。
  * <p>
- * 同一方法的所有定位表达式必须同为纯数字索引（如 {@code "0"}，不依赖编译形参名）或同为普通 Java 标识符（按形参名匹配，需 {@code -parameters}），禁止混用。
+ * 同一方法的所有定位表达式必须同为纯 ASCII 数字索引（如 {@code "0"}，不依赖编译形参名）或同为普通 Java 标识符（按形参名匹配，需 {@code -parameters}），禁止混用。
  *
  * @author LiXin
  * @since 2026/12/29
@@ -71,12 +71,13 @@ public final class MethodParamUtil {
      * @return 与 {@code paramNames} 顺序一致的非 null 实参列表
      */
     private static List<Object> resolveAllByIndex(List<String> paramNames, Method method, Object[] args) {
+        int parameterCount = method.getParameterCount();
         List<Object> values = new ArrayList<>(paramNames.size());
         for (String paramName : paramNames) {
-            int index = Integer.parseInt(paramName);
-            if (index < 0 || index >= method.getParameterCount()) {
+            int index = parseIndex(paramName, parameterCount);
+            if (index < 0) {
                 throw new IllegalArgumentException("Parameter index out of bounds: " + paramName
-                        + " on method " + method + " (parameter count " + method.getParameterCount() + ")");
+                        + " on method " + method + " (parameter count " + parameterCount + ")");
             }
             Object param = args[index];
             if (param == null) {
@@ -123,9 +124,24 @@ public final class MethodParamUtil {
         return values;
     }
 
+    /**
+     * 将纯 ASCII 数字转为形参下标；达到或超过形参数时返回 -1，避免超长数字触发数值解析异常。
+     */
+    private static int parseIndex(String value, int parameterCount) {
+        int index = 0;
+        for (int i = 0; i < value.length(); i++) {
+            index = index * 10 + (value.charAt(i) - '0');
+            if (index >= parameterCount) {
+                return -1;
+            }
+        }
+        return index;
+    }
+
     private static boolean isNumeric(String value) {
         for (int i = 0; i < value.length(); i++) {
-            if (!Character.isDigit(value.charAt(i))) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
                 return false;
             }
         }

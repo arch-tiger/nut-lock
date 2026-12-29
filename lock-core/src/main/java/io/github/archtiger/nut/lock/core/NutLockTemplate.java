@@ -148,16 +148,22 @@ public final class NutLockTemplate {
         @Override
         public void runWithoutResult(Runnable action) {
             Objects.requireNonNull(action, "action must not be null");
-            try (DistributedLock lock = acquire(buildRequest())) {
+            DistributedLock lock = acquire(buildRequest());
+            try {
                 action.run();
+            } finally {
+                releaseQuietly(lock);
             }
         }
 
         @Override
         public <T> T run(Supplier<T> action) {
             Objects.requireNonNull(action, "action must not be null");
-            try (DistributedLock lock = acquire(buildRequest())) {
+            DistributedLock lock = acquire(buildRequest());
+            try {
                 return action.get();
+            } finally {
+                releaseQuietly(lock);
             }
         }
 
@@ -167,6 +173,17 @@ public final class NutLockTemplate {
         private DistributedLock acquire(LockRequest request) {
             LOG.info("Acquiring distributed lock: {}", acquirer.describe(request));
             return acquirer.acquire(request);
+        }
+
+        /**
+         * finally 路径释放锁：捕获释放异常避免覆盖业务异常；锁已过期时由 expire 兜底。
+         */
+        private static void releaseQuietly(DistributedLock lock) {
+            try {
+                lock.unlock();
+            } catch (RuntimeException e) {
+                LOG.warn("Failed to release distributed lock: {}", lock.identity(), e);
+            }
         }
 
         /**

@@ -90,6 +90,22 @@ class MethodParamUtilTest {
                 .hasMessageContaining("mixed");
     }
 
+    @Test
+    void 超长数字索引报越界() throws NoSuchMethodException {
+        Method method = method("twoParams", String.class, String.class);
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("99999999999999999999"), method, new Object[]{"cmd", "order"}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("out of bounds");
+    }
+
+    @Test
+    void 全角数字报格式非法() throws NoSuchMethodException {
+        Method method = method("twoParams", String.class, String.class);
+        assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("０"), method, new Object[]{"cmd", "order"}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("valid Java identifier");
+    }
+
     private static final class Target {
         void twoParams(String first, String second) {
         }

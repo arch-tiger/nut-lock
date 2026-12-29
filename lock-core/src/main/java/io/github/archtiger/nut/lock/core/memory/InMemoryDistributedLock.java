@@ -63,14 +63,9 @@ public class InMemoryDistributedLock implements DistributedLock {
 
     @Override
     public void unlock() {
-        if (acquirer.release(held) == 0) {
+        if (acquirer.release(held) != held.size()) {
             throw new IllegalMonitorStateException("Lock is not held by current thread: " + identity);
         }
-    }
-
-    @Override
-    public void close() {
-        acquirer.release(held);
     }
 
     @Override

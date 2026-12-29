@@ -19,4 +19,4 @@
 - `NutLockAspect` 由 `NutLockAutoConfiguration.AopConfiguration` 在 classpath 存在 `Aspect` 与 `AopConfigUtils` 时注册为 Bean；`spring-aop` 与 `aspectjweaver` 由 starter 传递，代理由 Spring Boot `AopAutoConfiguration` 启用。
 - 切点为 `@annotation(io.github.archtiger.nut.lock.core.NutLock)`；按 `AopUtils.getMostSpecificMethod` 取目标类方法，兼容 JDK 接口代理下注解只声明在实现类上的情形。
 - 切面标注 `@Order(Ordered.LOWEST_PRECEDENCE - 1)`，使锁通知先于默认优先级的 `@Transactional` 通知执行。
-- 用 `NutLockProperties` 构造 `LockProperties` 默认值，调用 `NutLockMethodResolver.resolve` 后经 `NutLockTemplate.Builder.run` 执行；`ProceedingJoinPoint.proceed()` 的受检异常经 `sneakyThrow` 原样穿过 `Supplier`，由 `try-with-resources` 释放锁后传播，避免吞掉异常或丢失抑制异常。
+- 用 `NutLockProperties` 构造 `LockProperties` 默认值，调用 `NutLockMethodResolver.resolve` 后经 `NutLockTemplate.Builder.run` 执行；`ProceedingJoinPoint.proceed()` 的受检异常经 `sneakyThrow` 原样穿过 `Supplier`，由编排层 finally 路径释放锁后传播，避免吞掉异常或丢失抑制异常。

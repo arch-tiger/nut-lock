@@ -112,7 +112,8 @@ class NutLockTemplateTest {
             LockRequest request = new LockRequest(
                     List.of(new LockIdentity("order", List.of("o1"))),
                     new LockProperties(1_000L, 0));
-            try (DistributedLock lock = holder.acquire(request)) {
+            DistributedLock lock = holder.acquire(request);
+            try {
                 held.countDown();
                 try {
                     release.await(2, TimeUnit.SECONDS);
@@ -121,6 +122,8 @@ class NutLockTemplateTest {
                     throw new IllegalStateException("Wait interrupted", e);
                 }
                 return true;
+            } finally {
+                lock.unlock();
             }
         });
         assertThat(held.await(1, TimeUnit.SECONDS)).isTrue();
@@ -143,8 +146,11 @@ class NutLockTemplateTest {
             LockRequest request = new LockRequest(
                     List.of(new LockIdentity("order", List.of(key))),
                     new LockProperties(0, 0));
-            try (DistributedLock lock = acquirer.acquire(request)) {
+            DistributedLock lock = acquirer.acquire(request);
+            try {
                 return true;
+            } finally {
+                lock.unlock();
             }
         });
     }

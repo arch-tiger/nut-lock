@@ -6,16 +6,16 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
 
 /**
- * 一把已在分布式后端获取成功的锁实例，在 JDK {@link Lock} 语义上扩展持有状态查询与锁标识，
- * 并实现 {@link AutoCloseable} 支持 try-with-resources 自动释放。
+ * 一把已在分布式后端获取成功的锁实例，在 JDK {@link Lock} 语义上扩展持有状态查询与锁标识。
  * <p>
  * 行为对齐 Redisson RLock：JDK Lock 的阻塞与超时获取、释放均真实实现，
  * 仅 {@link #newCondition()} 不支持，默认抛 {@link UnsupportedOperationException}。
+ * 释放统一走 {@link #unlock()}，不引入 AutoCloseable——Lock 可重入，close() 的「只调一次」心智模型与之冲突。
  *
  * @author LiXin
  * @since 2026/12/28
  */
-public interface DistributedLock extends Lock, AutoCloseable {
+public interface DistributedLock extends Lock {
 
     @Override
     default @NonNull Condition newCondition() {
@@ -35,15 +35,4 @@ public interface DistributedLock extends Lock, AutoCloseable {
      * @return 持有返回 true
      */
     boolean isHeldByCurrentThread();
-
-    /**
-     * 释放当前持有的锁，供 try-with-resources 自动调用；
-     * 先判持有状态再释放，避免锁已超时自动释放后重复 unlock 触发后端异常。
-     */
-    @Override
-    default void close() {
-        if (isHeldByCurrentThread()) {
-            unlock();
-        }
-    }
 }

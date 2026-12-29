@@ -33,7 +33,7 @@ public class NutLockAspect {
     }
 
     /**
-     * 加锁执行目标方法：业务异常沿 try-with-resources 原样传播，锁释放后再向外抛出。
+     * 加锁执行目标方法：业务异常原样传播，finally 释放锁后再向外抛出。
      */
     @Around("@annotation(io.github.archtiger.nut.lock.core.NutLock)")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
