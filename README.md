@@ -155,7 +155,7 @@ NutLockMethodResolver.resolve(acquirer, defaults, method, args)
 - `@NutLock` 标注在方法上，运行期保留；`value()` 为 `@LockItem` 数组，声明顺序即锁获取顺序，一项为单锁、多项为联锁。
 - `@LockItem` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName` 指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或纯数字形参索引（如 `1`，不依赖编译形参名）；同一方法的所有 `paramName` 必须同为形参名或同为纯数字索引，禁止混用。
 - `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
-- `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元，`identities` 至少一项，为 `null` 或空列表属配置错误、构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
+- `LockRequest`（`LockIdentity` + `LockProperties`）是后端消费的最小单元；`LockRequest.identities` 至少一项且不含 `null`、`properties` 非 `null`，`LockIdentity.namespace` 非空白且 `parts` 非空列表、不含 `null` 或空片段，非法值在 model 构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长回退全局默认后获取锁并返回 `DistributedLock`（已获取的锁句柄，继承 JDK `Lock`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回 `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()` 获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过 `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的 `LockAcquirer` Bean；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入时启动报错提示依赖。`plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为 Bean。

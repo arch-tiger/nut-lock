@@ -7,6 +7,7 @@ import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -270,6 +271,48 @@ class InMemoryLockAcquirerTest {
         assertThatThrownBy(() -> acquirer.acquire(new LockRequest(null, new LockProperties(0, 0))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("LockRequest requires at least one identity");
+    }
+
+    @Test
+    void nullProperties构造请求时报错() {
+        assertThatThrownBy(() -> new LockRequest(List.of(ORDER), null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("properties must not be null");
+    }
+
+    @Test
+    void identities含null元素时报错() {
+        assertThatThrownBy(() -> new LockRequest(Arrays.asList(ORDER, null), new LockProperties(0, 0)))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("identities must not contain null");
+    }
+
+    @Test
+    void 空白namespace构造身份时报错() {
+        assertThatThrownBy(() -> new LockIdentity("  ", List.of("o1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("namespace must not be blank");
+    }
+
+    @Test
+    void nullParts构造身份时报错() {
+        assertThatThrownBy(() -> new LockIdentity("order", null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("parts must not be null");
+    }
+
+    @Test
+    void 空Parts构造身份时报错() {
+        assertThatThrownBy(() -> new LockIdentity("order", List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("parts must not be empty");
+    }
+
+    @Test
+    void 空片段构造身份时报错() {
+        assertThatThrownBy(() -> new LockIdentity("order", List.of("")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("parts[0] must not be null or empty");
     }
 
     private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, long timeout) throws Exception {

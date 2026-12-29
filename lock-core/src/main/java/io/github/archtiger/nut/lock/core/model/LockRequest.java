@@ -1,6 +1,7 @@
 package io.github.archtiger.nut.lock.core.model;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 一次加锁请求，后端消费的最小单元。
@@ -18,7 +19,11 @@ public record LockRequest(
         if (identities == null || identities.isEmpty()) {
             throw new IllegalArgumentException("LockRequest requires at least one identity");
         }
+        for (LockIdentity identity : identities) {
+            Objects.requireNonNull(identity, "identities must not contain null");
+        }
         identities = List.copyOf(identities);
+        Objects.requireNonNull(properties, "properties must not be null");
     }
 
     /**

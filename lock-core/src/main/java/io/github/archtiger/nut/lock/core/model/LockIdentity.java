@@ -1,6 +1,9 @@
 package io.github.archtiger.nut.lock.core.model;
 
+import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
+
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 分布式锁的身份标识：namespace 与原始 key 片段列表，由后端实现自行组装与压缩。
@@ -15,6 +18,14 @@ public record LockIdentity(
         List<String> parts
 ) {
     public LockIdentity {
+        StringUtil.requireNonBlank(namespace, "namespace must not be blank");
+        Objects.requireNonNull(parts, "parts must not be null");
+        if (parts.isEmpty()) {
+            throw new IllegalArgumentException("parts must not be empty");
+        }
+        for (int i = 0; i < parts.size(); i++) {
+            StringUtil.requireNonEmpty(parts.get(i), "parts[" + i + "] must not be null or empty");
+        }
         parts = List.copyOf(parts);
     }
 }
