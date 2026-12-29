@@ -183,6 +183,23 @@ class InMemoryLockAcquirerTest {
         assertDefaultExpireUsed(new InMemoryLockAcquirer(), -1);
     }
 
+    @Test
+    void 释放后租期条目被清除() {
+        InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
+        acquirer.acquire(request(List.of(ORDER), 200, 0)).close();
+        assertThat(acquirer.activeLeaseCount()).isZero();
+    }
+
+    @Test
+    void 租期到期后过期条目被清理() throws Exception {
+        InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
+        acquirer.acquire(request(List.of(ORDER), 200, 60));
+        Thread.sleep(120);
+        try (DistributedLock lock = acquirer.acquire(request(List.of(STOCK), 200, 0))) {
+            assertThat(acquirer.activeLeaseCount()).isEqualTo(1);
+        }
+    }
+
     private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, long timeout) throws Exception {
         CountDownLatch held = new CountDownLatch(1);
         CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> {

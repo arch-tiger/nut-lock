@@ -10,9 +10,13 @@ import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -24,11 +28,17 @@ import java.util.concurrent.locks.ReentrantLock;
 public class InMemoryLockAcquirer implements LockAcquirer {
 
     private static final long POLL_NANOS = LockConstant.TIME_UNIT.toNanos(10);
+    private static final AtomicLong SEQUENCE = new AtomicLong();
+    private static final Comparator<Lease> BY_EXPIRY = Comparator
+            .comparingLong(Lease::expiresAtNanos)
+            .thenComparingLong(Lease::sequence);
 
     private final ConcurrentHashMap<String, Lease> leases = new ConcurrentHashMap<>();
+    private final ConcurrentSkipListSet<Lease> expirations = new ConcurrentSkipListSet<>(BY_EXPIRY);
 
     @Override
     public DistributedLock acquire(LockRequest request) {
+        purgeExpired();
         List<String> keys = request.identities().stream().map(this::toCompressedKey).toList();
         LockProperties properties = request.properties();
         long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(properties));
@@ -104,10 +114,16 @@ public class InMemoryLockAcquirer implements LockAcquirer {
     int release(List<Lease> held) {
         int released = 0;
         for (int i = held.size() - 1; i >= 0; i--) {
-            ReentrantLock lock = held.get(i).lock();
+            Lease lease = held.get(i);
+            ReentrantLock lock = lease.lock();
             if (lock.isHeldByCurrentThread()) {
                 lock.unlock();
                 released++;
+                if (!lock.isLocked() && !lock.hasQueuedThreads()) {
+                    if (leases.remove(lease.key(), lease)) {
+                        expirations.remove(lease);
+                    }
+                }
             }
         }
         return released;
@@ -135,10 +151,17 @@ public class InMemoryLockAcquirer implements LockAcquirer {
         long start = System.nanoTime();
         while (true) {
             long now = System.nanoTime();
-            Lease lease = leases.compute(key, (k, current) ->
-                    current == null || now >= current.expiresAtNanos()
-                            ? new Lease(k, new ReentrantLock(), deadline(now, leaseNanos))
-                            : current);
+            Lease[] created = new Lease[1];
+            Lease lease = leases.compute(key, (k, current) -> {
+                if (current == null || now >= current.expiresAtNanos()) {
+                    created[0] = new Lease(k, new ReentrantLock(), deadline(now, leaseNanos), SEQUENCE.incrementAndGet());
+                    return created[0];
+                }
+                return current;
+            });
+            if (created[0] != null) {
+                expirations.add(created[0]);
+            }
             long remaining = waitNanos - (now - start);
             if (!lease.lock().tryLock(Math.min(Math.max(0, remaining), POLL_NANOS), TimeUnit.NANOSECONDS)) {
                 if (remaining <= 0) {
@@ -157,6 +180,28 @@ public class InMemoryLockAcquirer implements LockAcquirer {
         }
     }
 
+    /**
+     * 清理已到期的租期条目，仅移除仍映射到该租期的记录，避免误删到期后新换的锁。
+     */
+    private void purgeExpired() {
+        long now = System.nanoTime();
+        for (Iterator<Lease> it = expirations.iterator(); it.hasNext(); ) {
+            Lease lease = it.next();
+            if (now < lease.expiresAtNanos()) {
+                return;
+            }
+            it.remove();
+            leases.remove(lease.key(), lease);
+        }
+    }
+
+    /**
+     * 当前缓存中的租期条目数量。
+     */
+    int activeLeaseCount() {
+        return leases.size();
+    }
+
     private static long deadline(long now, long leaseNanos) {
         return leaseNanos == Long.MAX_VALUE || leaseNanos > Long.MAX_VALUE - now
                 ? Long.MAX_VALUE : now + leaseNanos;
@@ -168,7 +213,8 @@ public class InMemoryLockAcquirer implements LockAcquirer {
      * @param key            压缩 key
      * @param lock           当前租期的可重入锁
      * @param expiresAtNanos 固定到期时间（System.nanoTime 基准），Long.MAX_VALUE 表示不过期
+     * @param sequence       创建序号，用于区分到期时间相同的租期
      */
-    record Lease(String key, ReentrantLock lock, long expiresAtNanos) {
+    record Lease(String key, ReentrantLock lock, long expiresAtNanos, long sequence) {
     }
 }
