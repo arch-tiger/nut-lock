@@ -185,7 +185,7 @@ createOrder(cmd, orderLockParam));
   `properties` 非 `null`，`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；
   `LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时执行端按全局默认时长处理。
 - `LockAcquirer` 是后端获取锁 SPI：接收 `LockRequest`，执行端对 `<= 0` 的时长回退全局默认后获取锁并返回 `DistributedLock`
-  （已获取的锁句柄，继承 JDK `Lock`，仅支持 `unlock()` 与持有状态查询；再次获取与 `newCondition()` 抛 `UnsupportedOperationException`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
+  （已获取的锁句柄，不继承 JDK `Lock`，只提供 `unlock()`、`isHeldByCurrentThread()` 与 `identity()`）；「获取→执行→释放」的编排由 `NutLockTemplate` 承担，加锁失败由后端抛异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回
   `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()`
   获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过

@@ -141,7 +141,7 @@ public final class NutLockTemplate {
 
         @Override
         public Builder properties(LockProperties properties) {
-            this.properties = Objects.requireNonNull(properties, "properties must not be null");
+            this.properties = properties;
             return this;
         }
 

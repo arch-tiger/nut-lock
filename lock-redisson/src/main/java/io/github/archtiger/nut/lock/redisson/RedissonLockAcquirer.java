@@ -10,7 +10,6 @@ import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
-
 /**
  * 基于 Redisson 的 LockAcquirer 实现：单锁用 getLock，联锁用 getMultiLock。
  * <p>
@@ -77,13 +76,5 @@ public class RedissonLockAcquirer implements LockAcquirer {
     public String toCompressedKey(LockIdentity identity) {
         String compressed = identity.compressedParts();
         return identity.namespace() + ":" + compressed;
-    }
-
-    /**
-     * 拼接 namespace 与原始 key 片段，输出明文业务描述，供日志排障。
-     */
-    @Override
-    public String toPlainText(LockIdentity identity) {
-        return identity.namespace() + ":" + String.join(":", identity.parts());
     }
 }

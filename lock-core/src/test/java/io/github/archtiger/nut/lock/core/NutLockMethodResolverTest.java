@@ -9,14 +9,12 @@ import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
 import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import io.github.archtiger.nut.lock.core.spec.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.LockSpec;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,24 +37,6 @@ class NutLockMethodResolverTest {
             requests.add(request);
             return new DistributedLock() {
                 @Override
-                public void lock() {
-                }
-
-                @Override
-                public void lockInterruptibly() {
-                }
-
-                @Override
-                public boolean tryLock() {
-                    return true;
-                }
-
-                @Override
-                public boolean tryLock(long time, @NonNull TimeUnit unit) {
-                    return true;
-                }
-
-                @Override
                 public void unlock() {
                 }
 
@@ -70,11 +50,6 @@ class NutLockMethodResolverTest {
                     return true;
                 }
             };
-        }
-
-        @Override
-        public String toPlainText(LockIdentity identity) {
-            return identity.namespace() + ":" + String.join(":", identity.parts());
         }
 
         @Override

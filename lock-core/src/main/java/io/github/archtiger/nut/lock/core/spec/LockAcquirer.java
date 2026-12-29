@@ -27,12 +27,14 @@ public interface LockAcquirer {
     DistributedLock acquire(LockRequest request);
 
     /**
-     * 将锁身份转为明文业务描述，供日志与排障使用。
+     * 将锁身份转为明文业务描述，输出 {@code namespace=<namespace>, parts=<parts>}，供日志与排障使用。
      *
      * @param identity 锁身份标识
      * @return 明文业务描述
      */
-    String toPlainText(LockIdentity identity);
+    default String toPlainText(LockIdentity identity) {
+        return "namespace=" + identity.namespace() + ", parts=" + identity.parts();
+    }
 
     /**
      * 将锁身份转为后端实际加锁使用的压缩 key，供加锁与后端定位使用。
@@ -43,7 +45,12 @@ public interface LockAcquirer {
     String toCompressedKey(LockIdentity identity);
 
     /**
-     * 拼接所有锁的明文描述与实际压缩 key，供异常信息与锁句柄 identity() 使用。
+     * 拼接所有锁的明文描述与实际压缩 key，供异常信息与锁句柄 identity() 使用，多把锁按声明顺序以逗号分隔。
+     * <p>
+     * 例如单锁 namespace={@code order}、parts={@code ["o1", "o2"]}（Redis / 内存后端）：
+     * <pre>{@code
+     * namespace=order, parts=[o1, o2] (order:808945895c0f05140cf78eb2e60ace73)
+     * }</pre>
      *
      * @param request 一次加锁请求
      * @return 逗号分隔的锁描述

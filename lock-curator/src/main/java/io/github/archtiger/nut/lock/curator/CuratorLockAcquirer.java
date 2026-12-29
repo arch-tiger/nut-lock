@@ -65,12 +65,4 @@ public class CuratorLockAcquirer implements LockAcquirer {
     public String toCompressedKey(LockIdentity identity) {
         return "/" + identity.namespace() + "/" + identity.compressedParts();
     }
-
-    /**
-     * 拼接 namespace 与原始 key 片段，输出明文业务描述，供日志排障。
-     */
-    @Override
-    public String toPlainText(LockIdentity identity) {
-        return identity.namespace() + ":" + String.join(":", identity.parts());
-    }
 }

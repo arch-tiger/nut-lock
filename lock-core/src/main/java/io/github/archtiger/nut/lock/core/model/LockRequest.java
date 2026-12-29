@@ -27,9 +27,44 @@ public record LockRequest(
     }
 
     /**
+     * 创建加锁请求构建器。
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
      * 是否联锁。identities.size() == 1 为单锁，> 1 为联锁。
      */
     public boolean isMultiLock() {
         return identities.size() > 1;
+    }
+
+    /**
+     * 加锁请求构建器。
+     *
+     * @author LiXin
+     * @since 2026/12/29
+     */
+    public static final class Builder {
+        private List<LockIdentity> identities;
+        private LockProperties properties;
+
+        private Builder() {
+        }
+
+        public Builder identities(List<LockIdentity> identities) {
+            this.identities = identities;
+            return this;
+        }
+
+        public Builder properties(LockProperties properties) {
+            this.properties = properties;
+            return this;
+        }
+
+        public LockRequest build() {
+            return new LockRequest(identities, properties);
+        }
     }
 }

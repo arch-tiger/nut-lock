@@ -12,4 +12,38 @@ public record LockProperties(
         long timeout,
         long expire
 ) {
+    /**
+     * 创建锁属性构建器。
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * 锁属性构建器。
+     *
+     * @author LiXin
+     * @since 2026/12/29
+     */
+    public static final class Builder {
+        private long timeout;
+        private long expire;
+
+        private Builder() {
+        }
+
+        public Builder timeout(long timeout) {
+            this.timeout = timeout;
+            return this;
+        }
+
+        public Builder expire(long expire) {
+            this.expire = expire;
+            return this;
+        }
+
+        public LockProperties build() {
+            return new LockProperties(timeout, expire);
+        }
+    }
 }

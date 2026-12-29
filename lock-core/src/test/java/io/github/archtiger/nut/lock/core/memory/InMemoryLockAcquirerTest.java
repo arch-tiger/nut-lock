@@ -111,52 +111,13 @@ class InMemoryLockAcquirerTest {
     }
 
     @Test
-    void 已获取句柄不支持lock() {
-        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
-        assertThatThrownBy(lock::lock)
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("DistributedLock does not support lock acquisition");
-    }
-
-    @Test
-    void 已获取句柄不支持lockInterruptibly() {
-        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
-        assertThatThrownBy(lock::lockInterruptibly)
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("DistributedLock does not support lock acquisition");
-    }
-
-    @Test
-    void 已获取句柄不支持tryLock() {
-        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
-        assertThatThrownBy(lock::tryLock)
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("DistributedLock does not support lock acquisition");
-    }
-
-    @Test
-    void 已获取句柄不支持带超时的tryLock() {
-        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
-        assertThatThrownBy(() -> lock.tryLock(10, TimeUnit.MILLISECONDS))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("DistributedLock does not support lock acquisition");
-    }
-
-    @Test
-    void 已获取句柄不支持newCondition() {
-        DistributedLock lock = new InMemoryLockAcquirer().acquire(request(List.of(ORDER), 200, 0));
-        assertThatThrownBy(lock::newCondition)
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("DistributedLock does not support newCondition");
-    }
-
-    @Test
     void 联锁按声明顺序获取并输出明文() {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
         DistributedLock lock = acquirer.acquire(
                 request(List.of(ORDER, STOCK), 200, 0));
         try {
-            assertThat(lock.identity()).containsSubsequence("order:o1", "stock:s1");
+            assertThat(lock.identity())
+                    .containsSubsequence("namespace=order, parts=[o1]", "namespace=stock, parts=[s1]");
         } finally {
             lock.unlock();
         }
@@ -207,7 +168,7 @@ class InMemoryLockAcquirerTest {
     void 明文与压缩key同时出现在诊断描述中() {
         InMemoryLockAcquirer acquirer = new InMemoryLockAcquirer();
         assertThat(acquirer.describe(request(List.of(ORDER), 200, 0)))
-                .matches("order:o1 \\(order:[0-9a-f]{32}\\)");
+                .matches("namespace=order, parts=\\[o1\\] \\(order:[0-9a-f]{32}\\)");
     }
 
     @Test

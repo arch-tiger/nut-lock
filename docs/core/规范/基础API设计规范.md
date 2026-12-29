@@ -15,6 +15,7 @@
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表 + 派生压缩摘要），由注解解析后产出；`compressedParts()` 为构造期派生的片段拼接压缩摘要，后端仅决定与 namespace 的组合方式。
 - `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时执行端按默认时长处理。
 - `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
+- 三个 model record 均提供 `builder()`：构建器只收集字段，校验与 `compressedParts` 派生仍由构造器统一完成。
 
 ## 三、注解属性规模
 

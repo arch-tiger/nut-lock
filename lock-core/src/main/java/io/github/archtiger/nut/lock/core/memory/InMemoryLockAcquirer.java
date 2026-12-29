@@ -51,11 +51,6 @@ public class InMemoryLockAcquirer implements LockAcquirer {
     }
 
     @Override
-    public String toPlainText(LockIdentity identity) {
-        return identity.namespace() + ":" + String.join(":", identity.parts());
-    }
-
-    @Override
     public String toCompressedKey(LockIdentity identity) {
         return identity.namespace() + ":" + identity.compressedParts();
     }
