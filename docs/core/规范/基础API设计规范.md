@@ -12,7 +12,7 @@
 
 - `NutLock` / `LockItem`：方法级注解，`@NutLock.value()` 收集 `@LockItem` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
 - `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.get()` 取锁定义实例并解析 `LockProperties`，返回 `NutLockTemplate.Builder`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
-- `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表），由注解解析后产出；key 片段的拼接与压缩由后端实现自行决定。
+- `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表），由注解解析后产出；`compressedParts()` 统一提供片段拼接与压缩摘要，后端仅决定与 namespace 的组合方式。
 - `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时执行端按默认时长处理。
 - `LockRequest`：一次加锁请求（`LockIdentity` 列表 + `LockProperties`），是后端模块消费的最小单元。
 

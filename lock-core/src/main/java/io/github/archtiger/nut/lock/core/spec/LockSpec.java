@@ -29,7 +29,7 @@ public record LockSpec<T>(
 ) {
     public LockSpec {
         StringUtil.requireNonBlank(description, "description must not be blank");
-        StringUtil.requireNonBlank(namespace, "namespace must not be blank");
+        StringUtil.requireNamespace(namespace);
         Objects.requireNonNull(calculator, "calculator must not be null");
     }
 

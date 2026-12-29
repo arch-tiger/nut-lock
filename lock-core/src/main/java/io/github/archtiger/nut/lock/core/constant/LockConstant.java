@@ -25,6 +25,11 @@ public final class LockConstant {
      */
     public static final long DEFAULT_EXPIRE = 30_000L;
 
+    /**
+     * 压缩前拼接 key 片段的分隔符（NUL）；不进入存储 key，片段自身含此字符时报错。
+     */
+    public static final String KEY_PART_SEPARATOR = "\u0000";
+
     private LockConstant() {
     }
 }

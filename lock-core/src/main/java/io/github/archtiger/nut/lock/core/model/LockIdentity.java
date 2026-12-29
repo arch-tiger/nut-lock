@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.core.model;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 
 import java.util.List;
@@ -18,14 +19,28 @@ public record LockIdentity(
         List<String> parts
 ) {
     public LockIdentity {
-        StringUtil.requireNonBlank(namespace, "namespace must not be blank");
+        StringUtil.requireNamespace(namespace);
         Objects.requireNonNull(parts, "parts must not be null");
         if (parts.isEmpty()) {
             throw new IllegalArgumentException("parts must not be empty");
         }
         for (int i = 0; i < parts.size(); i++) {
             StringUtil.requireNonEmpty(parts.get(i), "parts[" + i + "] must not be null or empty");
+            if (parts.get(i).contains(LockConstant.KEY_PART_SEPARATOR)) {
+                throw new IllegalArgumentException("parts[" + i + "] must not contain separator");
+            }
         }
         parts = List.copyOf(parts);
+    }
+
+    /**
+     * 返回按框架分隔符拼接并压缩后的 key 片段摘要，供后端组装实际存储 key。
+     */
+    public String compressedParts() {
+        return StringUtil.compress(joinParts());
+    }
+
+    private String joinParts() {
+        return String.join(LockConstant.KEY_PART_SEPARATOR, parts);
     }
 }

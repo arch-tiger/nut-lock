@@ -1,10 +1,12 @@
 package io.github.archtiger.nut.lock.core.memory;
 
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer.Lease;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
+import io.github.archtiger.nut.lock.core.spec.LockSpec;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -313,6 +315,36 @@ class InMemoryLockAcquirerTest {
         assertThatThrownBy(() -> new LockIdentity("order", List.of("")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("parts[0] must not be null or empty");
+    }
+
+    @Test
+    void namespace含斜杠构造身份时报错() {
+        assertThatThrownBy(() -> new LockIdentity("order/a", List.of("o1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("namespace must not contain '/'");
+    }
+
+    @Test
+    void namespace含斜杠构造规格时报错() {
+        assertThatThrownBy(() -> LockSpec.<String>builder()
+                .description("desc")
+                .namespace("order/a")
+                .calculator(p -> List.of(p)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("namespace must not contain '/'");
+    }
+
+    @Test
+    void 片段含分隔符构造身份时报错() {
+        assertThatThrownBy(() -> new LockIdentity("order", List.of("a" + LockConstant.KEY_PART_SEPARATOR + "b")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("parts[0] must not contain separator");
+    }
+
+    @Test
+    void 含冒号的不同片段划分产生不同key() {
+        assertThat(new LockIdentity("order", List.of("a:b", "c")).compressedParts())
+                .isNotEqualTo(new LockIdentity("order", List.of("a", "b:c")).compressedParts());
     }
 
     private static void assertDefaultTimeoutUsed(InMemoryLockAcquirer acquirer, long timeout) throws Exception {

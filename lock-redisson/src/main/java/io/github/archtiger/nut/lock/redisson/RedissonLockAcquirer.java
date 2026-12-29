@@ -2,7 +2,6 @@ package io.github.archtiger.nut.lock.redisson;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
-import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
@@ -76,7 +75,7 @@ public class RedissonLockAcquirer implements LockAcquirer {
      */
     @Override
     public String toCompressedKey(LockIdentity identity) {
-        String compressed = StringUtil.compress(String.join(":", identity.parts()));
+        String compressed = identity.compressedParts();
         return identity.namespace() + ":" + compressed;
     }
 

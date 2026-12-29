@@ -2,7 +2,6 @@ package io.github.archtiger.nut.lock.curator;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
-import io.github.archtiger.nut.lock.core.internal.utils.StringUtil;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
@@ -64,7 +63,7 @@ public class CuratorLockAcquirer implements LockAcquirer {
      */
     @Override
     public String toCompressedKey(LockIdentity identity) {
-        return "/" + identity.namespace() + "/" + StringUtil.compress(String.join(":", identity.parts()));
+        return "/" + identity.namespace() + "/" + identity.compressedParts();
     }
 
     /**

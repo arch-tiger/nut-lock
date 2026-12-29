@@ -49,6 +49,17 @@ public final class StringUtil {
     }
 
     /**
+     * 校验锁命名空间非空白且不含路径分隔符，供规格与身份模型共用。
+     */
+    public static String requireNamespace(String namespace) {
+        requireNonBlank(namespace, "namespace must not be blank");
+        if (namespace.contains("/")) {
+            throw new IllegalArgumentException("namespace must not contain '/'");
+        }
+        return namespace;
+    }
+
+    /**
      * 将字符串哈希为定长标识，内部采用 XXH3-128，输出 32 个小写十六进制字符（128 bit）。
      *
      * @param value 待哈希字符串，按 UTF-8 编码参与计算
