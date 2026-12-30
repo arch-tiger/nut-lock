@@ -15,7 +15,7 @@ import java.util.Objects;
  */
 @Builder
 public record LockRequest(
-        List<LockDefinitionBinding> bindings,
+        List<LockDefinitionBinding<?>> bindings,
         LockProperties properties
 ) {
     public LockRequest {

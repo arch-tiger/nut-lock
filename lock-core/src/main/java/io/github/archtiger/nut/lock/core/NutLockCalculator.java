@@ -18,8 +18,8 @@ import java.util.stream.Collectors;
  * <pre>{@code
  * LockBundle bundle = NutLockCalculator.begin()
  *         .formatter(formatter)
- *         .define(LockDefinitionBinding.builder().definition(orderCreateLock).param(orderLockParam).build())
- *         .define(LockDefinitionBinding.builder().definition(stockDeductLock).param(stockLockParam).build())
+ *         .define(new LockDefinitionBinding<>(OrderCreateLock.class, orderLockParam))
+ *         .define(new LockDefinitionBinding<>(StockDeductLock.class, stockLockParam))
  *         .properties(properties)
  *         .calculate();
  * }</pre>
@@ -63,12 +63,12 @@ public final class NutLockCalculator {
     public sealed interface DefineStep permits PropertiesStep, Steps {
 
         /**
-         * 定义一个锁定义与实参绑定，顺序即锁获取顺序。
+         * 定义一个锁定义绑定，顺序即锁获取顺序；实参类型由计算阶段按缓存的泛型统一校验。
          *
-         * @param binding 锁定义与实参绑定，构造期已校验参数类型
+         * @param binding 锁定义声明类型与实参的绑定
          * @return 属性步骤，可继续定义锁或设置属性
          */
-        PropertiesStep define(LockDefinitionBinding binding);
+        PropertiesStep define(LockDefinitionBinding<?> binding);
     }
 
     /**
@@ -101,7 +101,7 @@ public final class NutLockCalculator {
     private static final class Steps implements FormatterStep, DefineStep, PropertiesStep, Calculator {
 
         private LockKeyFormatter formatter;
-        private final List<LockDefinitionBinding> pendingLocks = new ArrayList<>();
+        private final List<LockDefinitionBinding<?>> pendingLocks = new ArrayList<>();
         private LockProperties properties;
 
         private Steps() {
@@ -114,9 +114,8 @@ public final class NutLockCalculator {
         }
 
         @Override
-        public PropertiesStep define(LockDefinitionBinding binding) {
-            Objects.requireNonNull(binding, "binding must not be null");
-            pendingLocks.add(binding);
+        public PropertiesStep define(LockDefinitionBinding<?> binding) {
+            pendingLocks.add(Objects.requireNonNull(binding, "binding must not be null"));
             return this;
         }
 
@@ -129,7 +128,7 @@ public final class NutLockCalculator {
         @Override
         public LockBundle calculate() {
             List<LockItem> items = pendingLocks.stream()
-                    .map(binding -> calculateItem(binding.definition(), binding.param()))
+                    .map(this::calculateItem)
                     .toList();
             String planText = planText(items);
             return LockBundle.builder()
@@ -143,8 +142,14 @@ public final class NutLockCalculator {
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
-        private LockItem calculateItem(LockDefinition<?> definition, Object param) {
-            LockSpec spec = definition.spec();
+        private LockItem calculateItem(LockDefinitionBinding<?> binding) {
+            Class<?> expectedType = LockDefinition.parameterType(binding.definitionType());
+            Object param = binding.param();
+            if (!expectedType.isInstance(param)) {
+                throw new IllegalArgumentException("Lock param type mismatch: expected " + expectedType.getName()
+                        + " but got " + param.getClass().getName());
+            }
+            LockSpec spec = LockDefinition.getOrThrow(binding.definitionType()).instance().spec();
             List<String> parts = spec.partsCalculator().calculate(param);
             LockIdentity identity = LockIdentity.builder()
                     .namespace(spec.namespace())

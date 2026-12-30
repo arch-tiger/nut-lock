@@ -4,6 +4,7 @@ import io.github.archtiger.nut.lock.core.annotation.Item;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockBundle;
+import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
 import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -110,7 +111,7 @@ class NutLockMethodResolverTest {
     @Test
     void 锁定义未注册时报错() throws NoSuchMethodException {
         Method method = method("unregistered", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> runWithoutResult(DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not registered");
     }
@@ -212,7 +213,7 @@ class NutLockMethodResolverTest {
     @Test
     void 锁参数类型与定义T不匹配时报错() throws NoSuchMethodException {
         Method method = method("wrongParamType", Integer.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(DEFAULTS, method, new Object[]{1}))
+        assertThatThrownBy(() -> runWithoutResult(DEFAULTS, method, new Object[]{1}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Lock param type mismatch: expected java.lang.String but got java.lang.Integer");
     }
@@ -233,10 +234,11 @@ class NutLockMethodResolverTest {
 
     private <T> T run(LockProperties defaults, Method method, Object[] args, Supplier<T> action) {
         LockRequest request = NutLockMethodResolver.resolve(defaults, method, args);
-        NutLockTemplate.PropertiesStep propertiesStep = NutLockTemplate.begin().formatter(formatter).executor(executor)
-                .define(request.bindings().get(0));
-        for (int i = 1; i < request.bindings().size(); i++) {
-            propertiesStep = propertiesStep.define(request.bindings().get(i));
+        NutLockTemplate.DefineStep defineStep = NutLockTemplate.begin().formatter(formatter).executor(executor);
+        NutLockTemplate.PropertiesStep propertiesStep = null;
+        for (LockDefinitionBinding<?> binding : request.bindings()) {
+            propertiesStep = defineStep.define(binding);
+            defineStep = propertiesStep;
         }
         return propertiesStep.properties(request.properties()).run(action);
     }

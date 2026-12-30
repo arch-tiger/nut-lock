@@ -164,21 +164,51 @@ public class InMemoryLockExecutor implements LockExecutor {
                 expirations.add(created[0]);
             }
             long remaining = waitNanos - (now - start);
+            boolean reentrant = lease.lock().isHeldByCurrentThread();
             if (!lease.lock().tryLock(Math.min(Math.max(0, remaining), POLL_NANOS), TimeUnit.NANOSECONDS)) {
                 if (remaining <= 0) {
                     return null;
                 }
                 continue;
             }
-            // 防止租期在等待期间被替换为新锁后仍拿到旧锁
-            if (leases.get(key) == lease && System.nanoTime() < lease.expiresAtNanos()) {
-                return lease;
+            // 重入沿用原租期；新持有者以本次获取时刻重置租期，避免继承前任的剩余时间
+            Lease acquired = reentrant ? lease : refreshLease(key, lease, leaseNanos);
+            if (acquired != null
+                    && leases.get(key) == acquired
+                    && (acquired.expiresAtNanos() == Long.MAX_VALUE || System.nanoTime() < acquired.expiresAtNanos())) {
+                return acquired;
             }
             lease.lock().unlock();
             if (remaining <= 0) {
                 return null;
             }
         }
+    }
+
+    /**
+     * 将当前租期的到期时间按本次获取时刻重置，并替换映射与过期索引；租期已被替换时返回 null。
+     *
+     * @param key        压缩 key
+     * @param lease      当前线程刚获取的租期
+     * @param leaseNanos 固定租期（纳秒）
+     * @return 重置后的租期；当前映射已不是 lease 时返回 null
+     */
+    private Lease refreshLease(String key, Lease lease, long leaseNanos) {
+        long expiresAt = deadline(System.nanoTime(), leaseNanos);
+        Lease[] replacement = new Lease[1];
+        leases.compute(key, (k, current) -> {
+            if (current == lease) {
+                replacement[0] = new Lease(k, lease.lock(), expiresAt, SEQUENCE.incrementAndGet());
+                return replacement[0];
+            }
+            return current;
+        });
+        if (replacement[0] == null) {
+            return null;
+        }
+        expirations.remove(lease);
+        expirations.add(replacement[0]);
+        return replacement[0];
     }
 
     /**
@@ -203,8 +233,8 @@ public class InMemoryLockExecutor implements LockExecutor {
         return leases.size();
     }
 
-    private static long deadline(long now, long leaseNanos) {
-        return leaseNanos == Long.MAX_VALUE || leaseNanos > Long.MAX_VALUE - now
+    static long deadline(long now, long leaseNanos) {
+        return leaseNanos == Long.MAX_VALUE || now > Long.MAX_VALUE - leaseNanos
                 ? Long.MAX_VALUE : now + leaseNanos;
     }
 

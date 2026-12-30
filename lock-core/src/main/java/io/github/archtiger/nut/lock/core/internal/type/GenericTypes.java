@@ -59,7 +59,7 @@ public final class GenericTypes {
         Map<TypeVariable<?>, Type> next = extend(bindings, raw, current);
         if (raw == target) {
             if (!(current instanceof ParameterizedType parameterized)) {
-                return new Type[]{Object.class};
+                return null;
             }
             Type[] args = parameterized.getActualTypeArguments();
             Type[] resolved = new Type[args.length];

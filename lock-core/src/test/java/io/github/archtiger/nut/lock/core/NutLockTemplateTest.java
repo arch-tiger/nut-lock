@@ -45,7 +45,7 @@ class NutLockTemplateTest {
 
     @Test
     void run执行业务逻辑并返回结果() {
-        String result = NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
+        String result = NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).run(() -> "done:o1");
         assertThat(result).isEqualTo("done:o1");
     }
@@ -53,14 +53,14 @@ class NutLockTemplateTest {
     @Test
     void runWithoutResult执行业务逻辑() {
         AtomicBoolean executed = new AtomicBoolean();
-        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> executed.set(true));
         assertThat(executed).isTrue();
     }
 
     @Test
     void 执行结束后释放锁() throws Exception {
-        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
         assertThat(tryAcquireAsync(executor, "o1").get(2, TimeUnit.SECONDS)).isTrue();
@@ -69,8 +69,8 @@ class NutLockTemplateTest {
     @Test
     void 多个define按声明顺序组装锁项() {
         NutLockTemplate.begin().formatter(FORMATTER).executor(executor)
-                .define(binding(new OrderLock(), "o1"))
-                .define(binding(new StockLock(), "s1"))
+                .define(binding(OrderLock.class, "o1"))
+                .define(binding(StockLock.class, "s1"))
                 .properties(PROPERTIES)
                 .runWithoutResult(() -> {
                 });
@@ -81,7 +81,7 @@ class NutLockTemplateTest {
 
     @Test
     void properties透传到锁计算产物() {
-        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
         LockBundle bundle = executor.bundles.get(0);
@@ -91,7 +91,7 @@ class NutLockTemplateTest {
 
     @Test
     void 业务逻辑抛异常时向外传播() {
-        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
+        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).run(() -> {
                     throw new IllegalArgumentException("business failed");
                 }))
@@ -101,7 +101,7 @@ class NutLockTemplateTest {
 
     @Test
     void 业务逻辑抛异常时仍释放锁() throws Exception {
-        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
+        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                     throw new IllegalArgumentException("business failed");
                 }))
@@ -132,7 +132,7 @@ class NutLockTemplateTest {
         });
         assertThat(held.await(1, TimeUnit.SECONDS)).isTrue();
         AtomicBoolean executed = new AtomicBoolean();
-        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(holder).define(binding(new OrderLock(), "o1"))
+        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(holder).define(binding(OrderLock.class, "o1"))
                 .properties(LockProperties.builder().timeout(30).expire(0).build())
                 .run(() -> {
                     executed.set(true);
@@ -145,8 +145,8 @@ class NutLockTemplateTest {
         assertThat(holding.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
-    private static LockDefinitionBinding binding(LockDefinition<String> definition, String param) {
-        return LockDefinitionBinding.builder().definition(definition).param(param).build();
+    private static <T> LockDefinitionBinding<T> binding(Class<? extends LockDefinition<T>> definitionType, T param) {
+        return new LockDefinitionBinding<>(definitionType, param);
     }
 
     private static LockBundle lockBundle(String key, long timeout, long expire) {

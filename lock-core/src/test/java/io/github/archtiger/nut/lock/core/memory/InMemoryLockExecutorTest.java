@@ -322,6 +322,103 @@ class InMemoryLockExecutorTest {
                 .hasMessage("namespace must not contain '/'");
     }
 
+    @Test
+    void 负nanoTime基准下有限租期正常到期() {
+        assertThat(InMemoryLockExecutor.deadline(-1000, 30_000_000_000L))
+                .isEqualTo(-1000L + 30_000_000_000L);
+    }
+
+    @Test
+    void 负nanoTime基准下永久租期不过期() {
+        assertThat(InMemoryLockExecutor.deadline(-1000, Long.MAX_VALUE)).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
+    void 到期时间加法上溢时封顶为不过期() {
+        assertThat(InMemoryLockExecutor.deadline(Long.MAX_VALUE - 10, 20)).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
+    void 等待者获取后租期从本次获取时刻起算() throws Exception {
+        InMemoryLockExecutor executor = new InMemoryLockExecutor();
+        DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 500, 400));
+        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> {
+            DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 500, 400));
+            try {
+                sleep(280);
+                return lock.isHeldByCurrentThread();
+            } finally {
+                lock.unlock();
+            }
+        });
+        sleep(150);
+        first.unlock();
+        assertThat(second.get(2, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void 等待者刷新租期期间其他线程无法抢占() throws Exception {
+        InMemoryLockExecutor executor = new InMemoryLockExecutor();
+        DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 500, 400));
+        CountDownLatch secondAcquired = new CountDownLatch(1);
+        CountDownLatch releaseSecond = new CountDownLatch(1);
+        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> {
+            DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 500, 400));
+            try {
+                secondAcquired.countDown();
+                try {
+                    releaseSecond.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Wait interrupted", e);
+                }
+                return true;
+            } finally {
+                lock.unlock();
+            }
+        });
+        sleep(150);
+        first.unlock();
+        assertThat(secondAcquired.await(1, TimeUnit.SECONDS)).isTrue();
+        sleep(280);
+        CompletableFuture<Boolean> third = tryAcquireAsync(executor, bundle(List.of(ORDER), 30, 0));
+        assertThatThrownBy(() -> third.get(2, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Lock acquire timed out");
+        releaseSecond.countDown();
+        assertThat(second.get(2, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void 释放时存在等待者不删除当前租期条目() throws Exception {
+        InMemoryLockExecutor executor = new InMemoryLockExecutor();
+        DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 500, 0));
+        CountDownLatch secondAcquired = new CountDownLatch(1);
+        CountDownLatch releaseSecond = new CountDownLatch(1);
+        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> {
+            DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 500, 0));
+            try {
+                secondAcquired.countDown();
+                try {
+                    releaseSecond.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Wait interrupted", e);
+                }
+                return true;
+            } finally {
+                lock.unlock();
+            }
+        });
+        sleep(50);
+        first.unlock();
+        assertThat(secondAcquired.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(executor.activeLeaseCount()).isEqualTo(1);
+        releaseSecond.countDown();
+        assertThat(second.get(2, TimeUnit.SECONDS)).isTrue();
+    }
+
     private static DistributedLock executeAndLock(InMemoryLockExecutor executor, LockBundle bundle) {
         DistributedLock lock = executor.execute(bundle);
         lock.lock();

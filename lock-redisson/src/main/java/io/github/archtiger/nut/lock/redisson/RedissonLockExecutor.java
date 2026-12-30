@@ -28,8 +28,12 @@ public class RedissonLockExecutor implements LockExecutor {
             throw new IllegalArgumentException("LockExecutor requires a lock bundle");
         }
         List<String> keys = bundle.items().stream().map(LockItem::key).toList();
-        return new RedissonDistributedLock(redisson, keys,
-                bundle.properties().timeout(), bundle.properties().expire(),
-                bundle.planText());
+        return new RedissonDistributedLock(
+                redisson,
+                keys,
+                bundle.properties().timeout(),
+                bundle.properties().expire(),
+                bundle.planText()
+        );
     }
 }

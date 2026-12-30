@@ -10,15 +10,16 @@
 
 ## 二、类型关系
 
-- `LockDefinitionBinding` / `LockRequest`：注解解析结果的纯数据载体，前者保存单个锁定义实例与对应实参，构造期按实例的 `T` 强校验实参类型，同时作为 `NutLockCalculator` / `NutLockTemplate` 的 `define` 入参统一手动与注解路径；后者保存按声明顺序的 `LockDefinitionBinding` 列表与解析后的 `LockProperties`，不依赖 `NutLockTemplate` 与 SPI。
+- `LockDefinitionBinding` / `LockRequest`：注解解析结果的纯数据载体，前者保存锁定义声明类型与对应实参，是手动与自动路径统一的 `define(LockDefinitionBinding<?>)` 入参，校验统一在 `NutLockCalculator` 完成；后者保存按声明顺序的 `LockDefinitionBinding` 列表与解析后的 `LockProperties`，不依赖 `NutLockTemplate` 与 SPI。
 - SPI 按 `spec`（`DistributedLock`、`AbstractDistributedLock`）、`spec.acquire`（`LockDefinition`、`KeyPartsCalculator`、`LockSpec`、`LockKeyFormatter`）、`spec.execute`（`LockExecutor`）分包，分别对应自有锁契约、获取层与执行层；释放并入 `DistributedLock`。
 - `NutLock` / `Item`：方法级注解，`@NutLock.value()` 收集 `@LockItem` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
-- `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.getOrThrow()` 取锁定义实例并解析 `LockProperties`，返回 `LockRequest`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
+- `LockDefinitionEntry` / `LockDefinition`：`LockDefinitionEntry` 保存锁定义实例与从声明类型解析的锁参数泛型；`LockDefinition.get` / `getOrThrow` / `register` 统一返回该条目，是缓存的唯一入口，禁止其他类越过 `LockDefinition` 直接操作 `LockDefinitionCache`。
+- `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、收集声明类型与实参绑定并解析 `LockProperties`，返回 `LockRequest`，不做类型或注册校验。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表 + 派生压缩摘要），由注解解析后产出；`compressedParts()` 为构造期派生的片段拼接压缩摘要，后端仅决定与 namespace 的组合方式。
 - `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 表示缺省，默认值回退统一由上层 `NutLockCalculator` 在产出 `LockBundle` 时完成，执行端只接收已回退的终态值。
 - `LockItem` / `LockBundle`：单锁计算产物（后端 key + `planText`）与一次加锁计算产物（`List<LockItem> items` + 最终 `LockProperties` + 整批 `planText`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元；`items` 至少一项，一项为单锁、多项为联锁（`isMultiLock()`）；单项 `planText` 由 `LockSpec.description()`、namespace、明文片段与实际 key 一次生成，整批 `planText` 按声明顺序拼接各项 `planText`。
 - `LockKeyFormatter`：公开的获取层 key 格式化 SPI，供获取层定制 `LockItem.key`；内存、Redisson、Curator 各自提供实现，由 `NutLockTemplate` 持有，执行层不依赖获取层入口。实现层统一拼接 `LockConstant.KEY_PREFIX` 作为 key 前缀，保证全框架 key 命名空间一致；自定义 formatter 由调用方自行决定是否拼接前缀。
-- `NutLockCalculator`：单锁与联锁纯计算入口，`define` 接收 `LockDefinitionBinding`、分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 继承 `DefineStep` 以允许追加锁定义，由 `items.size()` 区分单锁与联锁；`calculate()` 时才调用 `LockSpec.partsCalculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockItem` 列表与终态 `LockProperties`，产出单个 `LockBundle`，不触碰锁实现；`NutLockTemplate` 编排时一次调用本入口。
+- `NutLockCalculator`：单锁与联锁纯计算入口，`define(LockDefinitionBinding<?>)` 接收锁定义声明类型与实参的绑定，分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 继承 `DefineStep` 以允许追加锁定义，由 `items.size()` 区分单锁与联锁；`calculate()` 时统一按 `LockDefinition.parameterType()` 缓存校验实参类型，再取锁定义实例并调用 `LockSpec.partsCalculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockItem` 列表与终态 `LockProperties`，产出单个 `LockBundle`，不触碰锁实现；所有执行路径收敛于此，类型与注册校验只在此处做一次；`NutLockTemplate` 编排时一次调用本入口。
 - `LockExecutor`：执行层 SPI，接收 `LockBundle`（至少一项锁项，一项单锁、多项联锁），只按后端组装延迟加锁的 `DistributedLock`，不触达后端。
 - `DistributedLock` / `AbstractDistributedLock`：框架自有的延迟加锁契约与骨架实现；`lock()` 才真正获取锁，`unlock()` 释放，`isHeldByCurrentThread()` 判定持有，`description()` 透传获取阶段描述；三个后端各提供最终实现。
 - `NutLockTemplate`：编排两层——收集锁定义与参数后，在 `run` 时经 `NutLockCalculator` 一次计算 `LockBundle`、`executor.execute` 组装锁并调用 `lock()`，finally 调用 `unlock()` 并捕获释放异常。

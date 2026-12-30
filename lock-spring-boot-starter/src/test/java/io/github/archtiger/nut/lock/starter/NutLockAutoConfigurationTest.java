@@ -7,8 +7,10 @@ import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
 import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.apache.curator.framework.CuratorFramework;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.redisson.api.RedissonClient;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -152,7 +154,7 @@ class NutLockAutoConfigurationTest {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .withBean(AutoRegisteredLockDefinition.class, () -> bean)
-                .run(context -> assertThat(LockDefinition.get(AutoRegisteredLockDefinition.class)).isSameAs(bean));
+                .run(context -> assertThat(LockDefinition.get(AutoRegisteredLockDefinition.class).instance()).isSameAs(bean));
     }
 
     @Test
@@ -164,10 +166,58 @@ class NutLockAutoConfigurationTest {
             contextRunner
                     .withPropertyValues("plant-zen.nut.lock.backend=memory")
                     .withBean(ManualRegisteredLockDefinition.class, () -> bean)
-                    .run(context -> assertThat(LockDefinition.get(ManualRegisteredLockDefinition.class)).isSameAs(manual));
+                    .run(context -> assertThat(LockDefinition.get(ManualRegisteredLockDefinition.class).instance()).isSameAs(manual));
         } finally {
             LockDefinition.register(ManualRegisteredLockDefinition.class, () -> manual);
         }
+    }
+
+    @Test
+    void CGLIB代理的LockDefinitionBean正常注册并保留泛型() {
+        ProxyFactory factory = new ProxyFactory(new CglibLockImpl());
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(passthrough());
+        CglibLockImpl proxy = (CglibLockImpl) factory.getProxy();
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean(CglibLockImpl.class, () -> proxy)
+                .run(context -> {
+                    assertThat(LockDefinition.get(CglibLockImpl.class).instance()).isSameAs(proxy);
+                    assertThat(LockDefinition.parameterType(CglibLockImpl.class)).isEqualTo(String.class);
+                });
+    }
+
+    @Test
+    void JDK代理带类型化接口时按接口注册并保留泛型() {
+        ProxyFactory factory = new ProxyFactory(new TypedLockImpl());
+        factory.setInterfaces(TypedLockApi.class);
+        factory.addAdvice(passthrough());
+        TypedLockApi proxy = (TypedLockApi) factory.getProxy();
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean(TypedLockApi.class, () -> proxy)
+                .run(context -> {
+                    assertThat(LockDefinition.get(TypedLockApi.class).instance()).isSameAs(proxy);
+                    assertThat(LockDefinition.parameterType(TypedLockApi.class)).isEqualTo(String.class);
+                });
+    }
+
+    @Test
+    void JDK代理且无类型化接口时启动失败() {
+        ProxyFactory factory = new ProxyFactory(new RawJdkLockImpl());
+        factory.setInterfaces(LockDefinition.class);
+        factory.addAdvice(passthrough());
+        LockDefinition<?> proxy = (LockDefinition<?>) factory.getProxy();
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean(LockDefinition.class, () -> proxy)
+                .run(context -> assertThat(context.getStartupFailure())
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("Cannot register LockDefinition bean"));
+    }
+
+    private static MethodInterceptor passthrough() {
+        return invocation -> invocation.proceed();
     }
 
     private static <T> T stub(Class<T> type) {
@@ -188,6 +238,36 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("手动注册").namespace("manual")
+                    .partsCalculator(p -> List.of(p))
+                    .build();
+        }
+    }
+
+    static class CglibLockImpl implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("CGLIB").namespace("cglib")
+                    .partsCalculator(p -> List.of(p))
+                    .build();
+        }
+    }
+
+    interface TypedLockApi extends LockDefinition<String> {
+    }
+
+    static final class TypedLockImpl implements TypedLockApi {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("类型化接口").namespace("typed")
+                    .partsCalculator(p -> List.of(p))
+                    .build();
+        }
+    }
+
+    static final class RawJdkLockImpl implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("裸接口").namespace("raw")
                     .partsCalculator(p -> List.of(p))
                     .build();
         }

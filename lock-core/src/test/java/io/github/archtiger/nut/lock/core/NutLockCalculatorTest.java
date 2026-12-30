@@ -9,6 +9,7 @@ import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -24,29 +25,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class NutLockCalculatorTest {
 
-    private static final LockDefinition<String> ORDER_DEFINITION = new LockDefinition<>() {
-        @Override
-        public LockSpec<String> spec() {
-            return LockSpec.<String>builder()
-                    .description("测试锁")
-                    .namespace("order")
-                    .partsCalculator(s -> List.of(s))
-                    .build();
-        }
-    };
-
-    private static final LockDefinition<String> STOCK_DEFINITION = new LockDefinition<>() {
-        @Override
-        public LockSpec<String> spec() {
-            return LockSpec.<String>builder()
-                    .description("库存锁")
-                    .namespace("stock")
-                    .partsCalculator(s -> List.of(s))
-                    .build();
-        }
-    };
-
     private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
+
+    @BeforeAll
+    static void registerDefinitions() {
+        LockDefinition.register(OrderLock.class, OrderLock::new);
+        LockDefinition.register(StockLock.class, StockLock::new);
+    }
 
     @Test
     void 超时时间为0时回退默认超时() {
@@ -109,8 +94,8 @@ class NutLockCalculatorTest {
     @Test
     void 联锁按声明顺序产出锁项() {
         LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
-                .define(binding(ORDER_DEFINITION, "o1"))
-                .define(binding(STOCK_DEFINITION, "s1"))
+                .define(binding(OrderLock.class, "o1"))
+                .define(binding(StockLock.class, "s1"))
                 .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
                 .calculate();
         assertThat(bundle.items().stream().map(LockItem::key).toList()).containsExactly(
@@ -121,8 +106,8 @@ class NutLockCalculatorTest {
     @Test
     void 联锁产物是联锁() {
         LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
-                .define(binding(ORDER_DEFINITION, "o1"))
-                .define(binding(STOCK_DEFINITION, "s1"))
+                .define(binding(OrderLock.class, "o1"))
+                .define(binding(StockLock.class, "s1"))
                 .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
                 .calculate();
         assertThat(bundle.isMultiLock()).isTrue();
@@ -131,8 +116,8 @@ class NutLockCalculatorTest {
     @Test
     void 联锁描述按声明顺序拼接各项描述() {
         LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
-                .define(binding(ORDER_DEFINITION, "o1"))
-                .define(binding(STOCK_DEFINITION, "s1"))
+                .define(binding(OrderLock.class, "o1"))
+                .define(binding(StockLock.class, "s1"))
                 .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
                 .calculate();
         assertThat(bundle.planText())
@@ -140,14 +125,17 @@ class NutLockCalculatorTest {
     }
 
     @Test
-    void 绑定构造时参数类型不匹配报错() {
-        assertThatThrownBy(() -> LockDefinitionBinding.builder().definition(ORDER_DEFINITION).param(1).build())
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void 计算期按缓存泛型校验实参类型() {
+        NutLockCalculator.PropertiesStep step = ((NutLockCalculator.DefineStep) NutLockCalculator.begin().formatter(FORMATTER))
+                .define(new LockDefinitionBinding((Class) OrderLock.class, 1));
+        assertThatThrownBy(() -> step.properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build()).calculate())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Lock param type mismatch: expected java.lang.String but got java.lang.Integer");
     }
 
-    private static LockDefinitionBinding binding(LockDefinition<String> definition, String param) {
-        return LockDefinitionBinding.builder().definition(definition).param(param).build();
+    private static <T> LockDefinitionBinding<T> binding(Class<? extends LockDefinition<T>> definitionType, T param) {
+        return new LockDefinitionBinding<>(definitionType, param);
     }
 
     private static LockIdentity identity(String namespace, String part) {
@@ -156,8 +144,24 @@ class NutLockCalculatorTest {
 
     private static LockBundle calculate(long timeout, long expire) {
         return NutLockCalculator.begin().formatter(FORMATTER)
-                .define(binding(ORDER_DEFINITION, "o1"))
+                .define(binding(OrderLock.class, "o1"))
                 .properties(LockProperties.builder().timeout(timeout).expire(expire).build())
                 .calculate();
+    }
+
+    static final class OrderLock implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("测试锁").namespace("order")
+                    .partsCalculator(s -> List.of(s)).build();
+        }
+    }
+
+    static final class StockLock implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("库存锁").namespace("stock")
+                    .partsCalculator(s -> List.of(s)).build();
+        }
     }
 }

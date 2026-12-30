@@ -8,7 +8,6 @@ import io.github.archtiger.nut.lock.redisson.RedissonKeyFormatter;
 import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.curator.framework.CuratorFramework;
-import org.aspectj.lang.annotation.Aspect;
 import org.redisson.api.RedissonClient;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
@@ -140,13 +139,13 @@ public class NutLockAutoConfiguration {
     }
 
     /**
-     * AOP 条件装配：classpath 含 AspectJ 与 spring-aop 时注册 @NutLock 切面。
+     * AOP 条件装配：classpath 含 spring-aop 时注册 @NutLock 切面 Advisor。
      *
      * @author LiXin
      * @since 2026/12/29
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass({Aspect.class, AopConfigUtils.class})
+    @ConditionalOnClass(AopConfigUtils.class)
     static class AopConfiguration {
 
         @Bean

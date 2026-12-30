@@ -43,6 +43,23 @@ public final class NutLockMethodResolver {
         if (annotation == null) {
             throw new IllegalStateException("@NutLock is missing on method " + method);
         }
+        return resolve(annotation, defaults, method, args);
+    }
+
+    /**
+     * 按指定注解解析 {@link NutLock} / {@link Item} 与方法入参，供切面传入按类层级确定的注解。
+     *
+     * @param annotation 已确定的 {@link NutLock} 注解
+     * @param defaults   全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
+     * @param method     声明 {@link NutLock} 的方法
+     * @param args       方法实参，与形参顺序一致
+     * @return 已收集锁项与最终属性的锁方案，由调用方自行组装 NutLockTemplate 执行
+     */
+    public static LockRequest resolve(NutLock annotation, LockProperties defaults, Method method, Object[] args) {
+        Objects.requireNonNull(annotation, "annotation must not be null");
+        Objects.requireNonNull(defaults, "defaults must not be null");
+        Objects.requireNonNull(method, "method must not be null");
+        Objects.requireNonNull(args, "args must not be null");
         Item[] items = annotation.value();
         if (items.length == 0) {
             throw new IllegalStateException("@NutLock requires at least one @LockItem");
@@ -52,17 +69,19 @@ public final class NutLockMethodResolver {
         }
         List<Object> params = MethodParamUtil.resolveAll(
                 Arrays.stream(items).map(Item::paramName).toList(), method, args);
-        List<LockDefinitionBinding> bindings = new ArrayList<>(items.length);
+        List<LockDefinitionBinding<?>> bindings = new ArrayList<>(items.length);
         for (int i = 0; i < items.length; i++) {
-            bindings.add(LockDefinitionBinding.builder()
-                    .definition(LockDefinition.getOrThrow(items[i].definition()))
-                    .param(params.get(i))
-                    .build());
+            bindings.add(binding(items[i].definition(), params.get(i)));
         }
         return LockRequest.builder()
                 .bindings(bindings)
                 .properties(resolveProperties(annotation, defaults))
                 .build();
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static LockDefinitionBinding<?> binding(Class<? extends LockDefinition<?>> definitionType, Object param) {
+        return new LockDefinitionBinding(definitionType, param);
     }
 
     /**

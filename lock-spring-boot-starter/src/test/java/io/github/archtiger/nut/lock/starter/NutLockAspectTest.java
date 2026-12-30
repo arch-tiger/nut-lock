@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NutLockAspectTest {
 
     private static final LockIdentity ORDER = LockIdentity.builder().namespace("order").parts(List.of("o1")).build();
+    private static final LockIdentity STOCK = LockIdentity.builder().namespace("stock").parts(List.of("o1")).build();
     private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
@@ -142,6 +143,71 @@ class NutLockAspectTest {
                     assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
                             .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
                                     .containsExactly(FORMATTER.format(ORDER)));
+                });
+    }
+
+    @Test
+    void 接口方法注解在JDK代理下生效() {
+        contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
+                .withBean(AnnotatedApi.class, AnnotatedApiImpl::new)
+                .run(context -> {
+                    context.getBean(AnnotatedApi.class).annotated("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
+                            .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
+                                    .containsExactly(FORMATTER.format(ORDER)));
+                });
+    }
+
+    @Test
+    void 接口方法注解在CGLIB代理下生效() {
+        contextRunner.withBean(AnnotatedApiImpl.class, AnnotatedApiImpl::new)
+                .run(context -> {
+                    context.getBean(AnnotatedApiImpl.class).annotated("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
+                            .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
+                                    .containsExactly(FORMATTER.format(ORDER)));
+                });
+    }
+
+    @Test
+    void 实现类注解优先于接口注解() {
+        contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
+                .withBean(AnnotatedApi.class, OverridingApiImpl::new)
+                .run(context -> {
+                    context.getBean(AnnotatedApi.class).annotated("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles.get(0).items().stream()
+                            .map(LockItem::key).toList()).containsExactly(FORMATTER.format(STOCK));
+                });
+    }
+
+    @Test
+    void 实现类注解覆盖接口注解时长() {
+        contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
+                .withBean(AnnotatedApi.class, OverridingApiImpl::new)
+                .run(context -> {
+                    context.getBean(AnnotatedApi.class).annotated("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles.get(0).properties().timeout())
+                            .isEqualTo(200);
+                });
+    }
+
+    @Test
+    void 子类覆写注解优先于父类注解() {
+        contextRunner.withBean(LeafService.class, LeafService::new)
+                .run(context -> {
+                    context.getBean(LeafService.class).hierarchical("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles.get(0).items().stream()
+                            .map(LockItem::key).toList()).containsExactly(FORMATTER.format(STOCK));
+                });
+    }
+
+    @Test
+    void 多层继承回退父类方法注解() {
+        contextRunner.withBean(InheritingService.class, InheritingService::new)
+                .run(context -> {
+                    context.getBean(InheritingService.class).hierarchical("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles.get(0).properties().timeout())
+                            .isEqualTo(1000);
                 });
     }
 
@@ -272,6 +338,47 @@ class NutLockAspectTest {
         public String execute(String orderId) {
             return orderId;
         }
+    }
+
+    interface AnnotatedApi {
+        @NutLock(value = {@Item(definition = OrderLock.class, paramName = "orderId")}, timeout = 1000, expire = 2000)
+        String annotated(String orderId);
+    }
+
+    static class AnnotatedApiImpl implements AnnotatedApi {
+        @Override
+        public String annotated(String orderId) {
+            return orderId;
+        }
+    }
+
+    static class OverridingApiImpl implements AnnotatedApi {
+        @Override
+        @NutLock(value = {@Item(definition = StockLock.class, paramName = "orderId")}, timeout = 200, expire = 600)
+        public String annotated(String orderId) {
+            return orderId;
+        }
+    }
+
+    static class BaseService {
+        @NutLock(value = {@Item(definition = OrderLock.class, paramName = "orderId")}, timeout = 1000, expire = 2000)
+        public String hierarchical(String orderId) {
+            return orderId;
+        }
+    }
+
+    static class MiddleService extends BaseService {
+    }
+
+    static class LeafService extends MiddleService {
+        @Override
+        @NutLock(value = {@Item(definition = StockLock.class, paramName = "orderId")}, timeout = 200, expire = 600)
+        public String hierarchical(String orderId) {
+            return orderId;
+        }
+    }
+
+    static class InheritingService extends MiddleService {
     }
 
     static final class OrderLock implements LockDefinition<String> {

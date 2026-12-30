@@ -1,20 +1,26 @@
 package io.github.archtiger.nut.lock.core.internal;
 
+import io.github.archtiger.nut.lock.core.internal.type.GenericTypes;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinitionEntry;
 import org.jspecify.annotations.NonNull;
 
+import java.lang.reflect.Type;
 import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * 基于 ClassValue 的锁定义实例缓存，按类型保证全进程唯一实例。
+ * 按声明类型缓存 {@link LockDefinitionEntry} 的 ClassValue 缓存。
+ * <p>
+ * 仅服务 {@link LockDefinition}，禁止其他类越过 {@link LockDefinition} 直接操作本缓存。
  *
  * @author LiXin
  * @since 2026/12/28
  */
 public final class LockDefinitionCache {
+
     private static final class Holder {
-        volatile LockDefinition<?> ref;
+        volatile LockDefinitionEntry<?> ref;
     }
 
     private static final ClassValue<Holder> CACHE = new ClassValue<>() {
@@ -28,33 +34,50 @@ public final class LockDefinitionCache {
     }
 
     /**
-     * 取已缓存的锁定义实例；未注册时返回 null。
+     * 取已注册的缓存条目；未注册时返回 null。
      */
-    public static LockDefinition<?> get(Class<?> type) {
+    public static LockDefinitionEntry<?> get(Class<?> type) {
         return CACHE.get(type).ref;
     }
 
     /**
-     * 获取锁定义实例；未注册时调用工厂创建并缓存。
-     * <p>
-     * 已注册时不调用工厂；同一类型全进程只有一个锁定义实例，工厂最多被调用一次。
+     * 从声明类型解析锁参数泛型类型；无法解析为具体 Class 时抛异常。
      */
-    public static LockDefinition<?> register(Class<?> type, Supplier<? extends LockDefinition<?>> factory) {
-        final Holder holder = CACHE.get(type);
-        // 快路径：volatile 读，已有实例直接复用
-        final LockDefinition<?> existing = holder.ref;
-        if (existing != null) {
-            return existing;
+    public static Class<?> resolveParameterType(Class<?> declaredType) {
+        Type[] arguments = GenericTypes.findArguments(declaredType, LockDefinition.class);
+        Class<?> parameterType = arguments == null || arguments.length == 0
+                ? null : GenericTypes.toClass(arguments[0]);
+        if (parameterType == null) {
+            throw new IllegalStateException("Cannot resolve LockDefinition parameter type: " + declaredType.getName());
         }
-        // 慢路径：以槽位对象为锁做双检，确保工厂只被调用一次
+        return parameterType;
+    }
+
+    /**
+     * 获取缓存条目；未注册时校验声明类型泛型可解析并调用工厂创建、缓存。
+     * <p>
+     * 已注册时不调用工厂；同一声明类型全进程只有一个条目，工厂最多被调用一次。
+     */
+    @SuppressWarnings("unchecked")
+    public static <T extends LockDefinition<?>> LockDefinitionEntry<T> register(Class<T> type,
+                                                                                Supplier<? extends T> factory) {
+        Objects.requireNonNull(type, "type must not be null");
+        Objects.requireNonNull(factory, "factory must not be null");
+        final Holder holder = CACHE.get(type);
+        LockDefinitionEntry<?> existing = holder.ref;
+        if (existing != null) {
+            return (LockDefinitionEntry<T>) existing;
+        }
         synchronized (holder) {
-            LockDefinition<?> current = holder.ref;
+            LockDefinitionEntry<?> current = holder.ref;
             if (current != null) {
-                return current;
+                return (LockDefinitionEntry<T>) current;
             }
-            LockDefinition<?> created = Objects.requireNonNull(factory.get(), "factory returned null");
-            holder.ref = created;
-            return created;
+            Class<?> parameterType = resolveParameterType(type);
+            T created = type.cast(Objects.requireNonNull(factory.get(), "factory returned null"));
+            LockDefinitionEntry<T> entry = new LockDefinitionEntry<>(created, parameterType);
+            holder.ref = entry;
+            return entry;
         }
     }
 }

@@ -2,7 +2,7 @@
 
 ## 一、测试对象与范围
 
-`NutLockAspect` 对 Spring 容器内 `@NutLock` 方法的自动拦截：锁计算产物组装、全局默认时长、异常传播、切面优先于事务通知执行，以及 JDK 接口代理下的实现类方法注解；不涉及后端模块差异。
+`NutLockAspect` 对 Spring 容器内 `@NutLock` 方法的自动拦截：锁计算产物组装、全局默认时长、注解层级查找（实现类/子类方法优先，接口与父类方法作为可覆盖的默认值）、异常传播、切面优先于事务通知执行；不涉及后端模块差异。
 
 ## 二、用例清单
 
@@ -13,9 +13,15 @@
 | 3 | 全局默认时长 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `single` | `LockBundle.properties()` 的 `timeout()` / `expire()` 为 `1000` / `5000` | 切面使用全局默认时长 |
 | 4 | 注解时长覆盖 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `customProperties` | `LockBundle.properties()` 的 `timeout()` / `expire()` 为 `200` / `600` | 注解时长覆盖全局默认时长 |
 | 5 | 受检异常传播 | 调用声明抛 `IOException` 的注解方法 | `IOException` 原样抛出，锁已释放 | 业务受检异常原样传播并释放锁 |
-| 6 | 解析期异常 | 调用使用未注册 `LockDefinition` 的注解方法 | 抛 `IllegalStateException` 提示未注册，业务方法未执行 | 锁定义未注册时业务方法不执行 |
+| 6 | 计算期异常 | 调用使用未注册 `LockDefinition` 的注解方法 | 抛 `IllegalStateException` 提示未注册，业务方法未执行 | 锁定义未注册时业务方法不执行 |
 | 7 | 锁在事务外 | 注册默认优先级通知模拟 `@Transactional`，调用 `withTx` | 事务通知执行时另一线程无法获取同一把锁 | 切面优先于事务通知执行 |
 | 8 | 接口代理 | `spring.aop.proxy-target-class=false`，注解声明在实现类方法上 | 通过接口调用仍被拦截并产出单锁信息 | JDK接口代理下实现类方法注解生效 |
+| 9 | 接口方法注解（JDK 代理） | `spring.aop.proxy-target-class=false`，接口方法标注 `@NutLock`，实现类方法无注解 | 捕获一个锁项，key 为接口注解声明的锁 | 接口方法注解在JDK代理下生效 |
+| 10 | 接口方法注解（CGLIB 代理） | 默认 CGLIB 代理，接口方法标注 `@NutLock`，实现类方法无注解 | 捕获一个锁项，key 为接口注解声明的锁 | 接口方法注解在CGLIB代理下生效 |
+| 11 | 实现类注解覆盖接口注解锁项 | 接口与实现类方法各标注 `@NutLock`，实现类换用另一把锁 | 捕获的锁项 key 取实现类注解 | 实现类注解优先于接口注解 |
+| 12 | 实现类注解覆盖接口注解时长 | 同上，实现类注解指定 `timeout=200`、接口为 `1000` | `LockBundle.properties().timeout()` 为 `200` | 实现类注解覆盖接口注解时长 |
+| 13 | 子类覆写优先于父类 | 三层继承，父类与子类覆写方法各标注 `@NutLock` | 捕获的锁项 key 取子类注解 | 子类覆写注解优先于父类注解 |
+| 14 | 多层继承回退父类 | 中间类与子类无注解，父类方法标注 `@NutLock(timeout=1000)` | `LockBundle.properties().timeout()` 为 `1000` | 多层继承回退父类方法注解 |
 
 ## 三、测试边界
 

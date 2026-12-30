@@ -21,8 +21,8 @@ import java.util.function.Supplier;
  * NutLockTemplate.begin()
  *         .formatter(formatter)
  *         .executor(executor)
- *         .define(LockDefinitionBinding.builder().definition(orderCreateLock).param(orderLockParam).build())
- *         .define(LockDefinitionBinding.builder().definition(stockDeductLock).param(stockLockParam).build())
+ *         .define(new LockDefinitionBinding<>(OrderCreateLock.class, orderLockParam))
+ *         .define(new LockDefinitionBinding<>(StockDeductLock.class, stockLockParam))
  *         .properties(properties)
  *         .runWithoutResult(() -> createOrderWithStock(cmd));
  * }</pre>
@@ -60,7 +60,7 @@ public final class NutLockTemplate {
     }
 
     /**
-     * 执行层步骤：指定执行层组件后进入定义锁与属性步骤。
+     * 执行层步骤：指定执行层组件后进入定义锁步骤，至少定义一个锁才能设置属性。
      */
     public sealed interface ExecutorStep permits Steps {
 
@@ -68,9 +68,9 @@ public final class NutLockTemplate {
          * 指定执行层组件，负责组装延迟分布式锁。
          *
          * @param executor 执行层组件
-         * @return 属性步骤，可继续定义锁或设置属性
+         * @return 定义锁步骤，至少定义一个锁后才能设置属性
          */
-        PropertiesStep executor(LockExecutor executor);
+        DefineStep executor(LockExecutor executor);
     }
 
     /**
@@ -79,12 +79,12 @@ public final class NutLockTemplate {
     public interface DefineStep {
 
         /**
-         * 定义一个锁定义与实参绑定，顺序即锁获取顺序。
+         * 定义一个锁定义绑定，顺序即锁获取顺序；实参类型由计算阶段按缓存的泛型统一校验。
          *
-         * @param binding 锁定义与实参绑定，构造期已校验参数类型
+         * @param binding 锁定义声明类型与实参的绑定
          * @return 属性步骤，可继续定义锁或设置属性
          */
-        PropertiesStep define(LockDefinitionBinding binding);
+        PropertiesStep define(LockDefinitionBinding<?> binding);
     }
 
     /**
@@ -127,7 +127,7 @@ public final class NutLockTemplate {
 
         private LockKeyFormatter formatter;
         private LockExecutor executor;
-        private final List<LockDefinitionBinding> pendingLocks = new ArrayList<>();
+        private final List<LockDefinitionBinding<?>> pendingLocks = new ArrayList<>();
         private LockProperties properties;
 
         private Steps() {
@@ -140,28 +140,28 @@ public final class NutLockTemplate {
         }
 
         @Override
-        public PropertiesStep executor(LockExecutor executor) {
+        public DefineStep executor(LockExecutor executor) {
             this.executor = Objects.requireNonNull(executor, "executor must not be null");
             return this;
         }
 
         @Override
-        public PropertiesStep define(LockDefinitionBinding binding) {
-            Objects.requireNonNull(binding, "binding must not be null");
-            pendingLocks.add(binding);
+        public PropertiesStep define(LockDefinitionBinding<?> binding) {
+            pendingLocks.add(Objects.requireNonNull(binding, "binding must not be null"));
             return this;
         }
 
         @Override
         public Builder properties(LockProperties properties) {
-            this.properties = properties;
+            this.properties = Objects.requireNonNull(properties, "properties must not be null");
             return this;
         }
 
         @Override
         public void runWithoutResult(Runnable action) {
             Objects.requireNonNull(action, "action must not be null");
-            DistributedLock lock = acquire();
+            DistributedLock lock = prepare();
+            lock(lock);
             try {
                 action.run();
             } finally {
@@ -172,7 +172,8 @@ public final class NutLockTemplate {
         @Override
         public <T> T run(Supplier<T> action) {
             Objects.requireNonNull(action, "action must not be null");
-            DistributedLock lock = acquire();
+            DistributedLock lock = prepare();
+            lock(lock);
             try {
                 return action.get();
             } finally {
@@ -181,20 +182,23 @@ public final class NutLockTemplate {
         }
 
         /**
-         * 经计算器产出锁计算产物后加锁，输出描述便于加锁失败时定位。
+         * 经计算器产出锁计算产物后组装延迟加锁的 DistributedLock，此时不触达后端。
          */
-        private DistributedLock acquire() {
-            NutLockCalculator.PropertiesStep propertiesStep = NutLockCalculator.begin()
-                    .formatter(formatter)
-                    .define(pendingLocks.get(0));
-            for (int i = 1; i < pendingLocks.size(); i++) {
-                propertiesStep = propertiesStep.define(pendingLocks.get(i));
+        private DistributedLock prepare() {
+            NutLockCalculator.DefineStep defineStep = NutLockCalculator.begin().formatter(formatter);
+            for (LockDefinitionBinding<?> binding : pendingLocks) {
+                defineStep = defineStep.define(binding);
             }
-            LockBundle bundle = propertiesStep.properties(properties).calculate();
-            log.info("Acquiring distributed lock: {}", bundle.planText());
-            DistributedLock lock = executor.execute(bundle);
+            LockBundle bundle = ((NutLockCalculator.PropertiesStep) defineStep).properties(properties).calculate();
+            return executor.execute(bundle);
+        }
+
+        /**
+         * 执行阶段真正加锁，输出描述便于加锁失败时定位。
+         */
+        private void lock(DistributedLock lock) {
+            log.info("Acquiring distributed lock: {}", lock.description());
             lock.lock();
-            return lock;
         }
 
         /**
