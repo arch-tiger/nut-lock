@@ -4,7 +4,6 @@ import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockKeyFormatter;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,9 +18,11 @@ import java.util.function.Supplier;
  * <p>
  * 用法：
  * <pre>{@code
- * NutLockTemplate.with(formatter, executor)
- *         .define(orderCreateLock, orderLockParam)
- *         .define(stockDeductLock, stockLockParam)
+ * NutLockTemplate.begin()
+ *         .formatter(formatter)
+ *         .executor(executor)
+ *         .define(LockDefinitionBinding.builder().definition(orderCreateLock).param(orderLockParam).build())
+ *         .define(LockDefinitionBinding.builder().definition(stockDeductLock).param(stockLockParam).build())
  *         .properties(properties)
  *         .runWithoutResult(() -> createOrderWithStock(cmd));
  * }</pre>
@@ -36,14 +37,40 @@ public final class NutLockTemplate {
     }
 
     /**
-     * 用 key 格式化器与执行层组件创建分步构建器，run 时才计算、加锁与释放。
+     * 开始分步构建：先指定 key 格式化器，再指定执行层组件，随后定义锁。
      *
-     * @param formatter key 格式化器，决定 LockItem.key 的生成规则
-     * @param executor  执行层组件
-     * @return 定义锁步骤，尚未设置属性时不可执行 run
+     * @return 格式化器步骤
      */
-    public static DefineStep with(LockKeyFormatter formatter, LockExecutor executor) {
-        return new Steps(formatter, executor);
+    public static FormatterStep begin() {
+        return new Steps();
+    }
+
+    /**
+     * 格式化器步骤：指定 key 格式化器后进入执行层步骤。
+     */
+    public sealed interface FormatterStep permits Steps {
+
+        /**
+         * 指定 key 格式化器，决定 LockItem.key 的生成规则。
+         *
+         * @param formatter key 格式化器
+         * @return 执行层步骤
+         */
+        ExecutorStep formatter(LockKeyFormatter formatter);
+    }
+
+    /**
+     * 执行层步骤：指定执行层组件后进入定义锁与属性步骤。
+     */
+    public sealed interface ExecutorStep permits Steps {
+
+        /**
+         * 指定执行层组件，负责组装延迟分布式锁。
+         *
+         * @param executor 执行层组件
+         * @return 属性步骤，可继续定义锁或设置属性
+         */
+        PropertiesStep executor(LockExecutor executor);
     }
 
     /**
@@ -52,14 +79,12 @@ public final class NutLockTemplate {
     public interface DefineStep {
 
         /**
-         * 定义一个锁及其参数对象，顺序即锁获取顺序。
+         * 定义一个锁定义与实参绑定，顺序即锁获取顺序。
          *
-         * @param definition 锁定义实例
-         * @param param      锁参数对象，类型匹配 definition 的泛型 T
-         * @param <T>        锁参数类型
+         * @param binding 锁定义与实参绑定，构造期已校验参数类型
          * @return 属性步骤，可继续定义锁或设置属性
          */
-        <T> PropertiesStep define(LockDefinition<T> definition, T param);
+        PropertiesStep define(LockDefinitionBinding binding);
     }
 
     /**
@@ -98,26 +123,32 @@ public final class NutLockTemplate {
         <T> T run(Supplier<T> action);
     }
 
-    private static final class Steps implements DefineStep, PropertiesStep, Builder {
+    private static final class Steps implements FormatterStep, ExecutorStep, DefineStep, PropertiesStep, Builder {
 
-        private final LockKeyFormatter formatter;
-        private final LockExecutor executor;
+        private LockKeyFormatter formatter;
+        private LockExecutor executor;
         private final List<LockDefinitionBinding> pendingLocks = new ArrayList<>();
         private LockProperties properties;
 
-        private Steps(LockKeyFormatter formatter, LockExecutor executor) {
-            this.formatter = Objects.requireNonNull(formatter, "formatter must not be null");
-            this.executor = Objects.requireNonNull(executor, "executor must not be null");
+        private Steps() {
         }
 
         @Override
-        public <T> PropertiesStep define(LockDefinition<T> definition, T param) {
-            Objects.requireNonNull(definition, "definition must not be null");
-            Objects.requireNonNull(param, "param must not be null");
-            pendingLocks.add(LockDefinitionBinding.builder()
-                    .definition(definition)
-                    .param(param)
-                    .build());
+        public ExecutorStep formatter(LockKeyFormatter formatter) {
+            this.formatter = Objects.requireNonNull(formatter, "formatter must not be null");
+            return this;
+        }
+
+        @Override
+        public PropertiesStep executor(LockExecutor executor) {
+            this.executor = Objects.requireNonNull(executor, "executor must not be null");
+            return this;
+        }
+
+        @Override
+        public PropertiesStep define(LockDefinitionBinding binding) {
+            Objects.requireNonNull(binding, "binding must not be null");
+            pendingLocks.add(binding);
             return this;
         }
 
@@ -152,13 +183,12 @@ public final class NutLockTemplate {
         /**
          * 经计算器产出锁计算产物后加锁，输出描述便于加锁失败时定位。
          */
-        @SuppressWarnings({"unchecked", "rawtypes"})
         private DistributedLock acquire() {
-            NutLockCalculator.DefineStep defineStep = NutLockCalculator.with(formatter);
-            NutLockCalculator.PropertiesStep propertiesStep = null;
-            for (LockDefinitionBinding binding : pendingLocks) {
-                propertiesStep = defineStep.define((LockDefinition) binding.definition(), binding.param());
-                defineStep = propertiesStep;
+            NutLockCalculator.PropertiesStep propertiesStep = NutLockCalculator.begin()
+                    .formatter(formatter)
+                    .define(pendingLocks.get(0));
+            for (int i = 1; i < pendingLocks.size(); i++) {
+                propertiesStep = propertiesStep.define(pendingLocks.get(i));
             }
             LockBundle bundle = propertiesStep.properties(properties).calculate();
             log.info("Acquiring distributed lock: {}", bundle.planText());

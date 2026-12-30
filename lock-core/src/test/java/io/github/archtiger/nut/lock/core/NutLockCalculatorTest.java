@@ -3,6 +3,7 @@ package io.github.archtiger.nut.lock.core;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.model.LockBundle;
+import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 锁计算器测试：验证单锁与联锁计算、缺省时长回退、正数透传与 key/描述组装。
@@ -106,9 +108,9 @@ class NutLockCalculatorTest {
 
     @Test
     void 联锁按声明顺序产出锁项() {
-        LockBundle bundle = NutLockCalculator.with(FORMATTER)
-                .define(ORDER_DEFINITION, "o1")
-                .define(STOCK_DEFINITION, "s1")
+        LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
+                .define(binding(ORDER_DEFINITION, "o1"))
+                .define(binding(STOCK_DEFINITION, "s1"))
                 .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
                 .calculate();
         assertThat(bundle.items().stream().map(LockItem::key).toList()).containsExactly(
@@ -118,9 +120,9 @@ class NutLockCalculatorTest {
 
     @Test
     void 联锁产物是联锁() {
-        LockBundle bundle = NutLockCalculator.with(FORMATTER)
-                .define(ORDER_DEFINITION, "o1")
-                .define(STOCK_DEFINITION, "s1")
+        LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
+                .define(binding(ORDER_DEFINITION, "o1"))
+                .define(binding(STOCK_DEFINITION, "s1"))
                 .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
                 .calculate();
         assertThat(bundle.isMultiLock()).isTrue();
@@ -128,13 +130,24 @@ class NutLockCalculatorTest {
 
     @Test
     void 联锁描述按声明顺序拼接各项描述() {
-        LockBundle bundle = NutLockCalculator.with(FORMATTER)
-                .define(ORDER_DEFINITION, "o1")
-                .define(STOCK_DEFINITION, "s1")
+        LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
+                .define(binding(ORDER_DEFINITION, "o1"))
+                .define(binding(STOCK_DEFINITION, "s1"))
                 .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
                 .calculate();
         assertThat(bundle.planText())
                 .containsSubsequence(bundle.items().get(0).planText(), bundle.items().get(1).planText());
+    }
+
+    @Test
+    void 绑定构造时参数类型不匹配报错() {
+        assertThatThrownBy(() -> LockDefinitionBinding.builder().definition(ORDER_DEFINITION).param(1).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Lock param type mismatch: expected java.lang.String but got java.lang.Integer");
+    }
+
+    private static LockDefinitionBinding binding(LockDefinition<String> definition, String param) {
+        return LockDefinitionBinding.builder().definition(definition).param(param).build();
     }
 
     private static LockIdentity identity(String namespace, String part) {
@@ -142,8 +155,8 @@ class NutLockCalculatorTest {
     }
 
     private static LockBundle calculate(long timeout, long expire) {
-        return NutLockCalculator.with(FORMATTER)
-                .define(ORDER_DEFINITION, "o1")
+        return NutLockCalculator.begin().formatter(FORMATTER)
+                .define(binding(ORDER_DEFINITION, "o1"))
                 .properties(LockProperties.builder().timeout(timeout).expire(expire).build())
                 .calculate();
     }

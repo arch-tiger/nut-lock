@@ -170,19 +170,6 @@ class NutLockAutoConfigurationTest {
         }
     }
 
-    @Test
-    void memory后端注册NutLockOperations并绑定两层组件() throws Exception {
-        contextRunner
-                .withPropertyValues("plant-zen.nut.lock.backend=memory")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(NutLockOperations.class);
-                    NutLockOperations operations = context.getBean(NutLockOperations.class);
-                    java.lang.reflect.Field field = NutLockOperations.class.getDeclaredField("layers");
-                    field.setAccessible(true);
-                    assertThat(field.get(operations)).isSameAs(context.getBean(LockLayers.class));
-                });
-    }
-
     private static <T> T stub(Class<T> type) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
                 (proxy, method, args) -> null));

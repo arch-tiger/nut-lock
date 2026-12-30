@@ -5,7 +5,7 @@
 ## 一、职责边界
 
 - starter 只做后端条件装配、模块缺失校验、`LockDefinition` Bean 自动注册与 `@NutLock` AOP 拦截，不持有业务状态，不注册 `NutLockTemplate`。
-- 编程式加锁的 Bean 入口为 `NutLockOperations`：构造时注入当前后端的 `LockLayers`（获取层提供者与执行层），方法转发给 `NutLockTemplate.with(provider, executor)`；业务侧注入该入口，不直接碰 SPI 层。
+- 编程式加锁的入口为 `NutLockTemplate.begin().formatter(formatter).executor(executor)`：`LockLayers` 注册为公开 Bean，业务侧注入后取 `formatter` / `executor` 直接组装，取 `formatter` 也可传给 `NutLockCalculator` 做纯计算；不再额外注册 `NutLockOperations` 快捷入口。
 - 后端模块 `lock-redisson`、`lock-curator` 以 `optional` 依赖引入，由应用按需添加；客户端 API 由后端模块传递，starter 不直接依赖第三方客户端库。
 
 ## 二、装配方式
@@ -20,4 +20,4 @@
 - `NutLockAspect` 由 `NutLockAutoConfiguration.AopConfiguration` 在 classpath 存在 `Aspect` 与 `AopConfigUtils` 时注册为 Bean；`spring-aop` 与 `aspectjweaver` 由 starter 传递，代理由 Spring Boot `AopAutoConfiguration` 启用。
 - 切点为 `@annotation(io.github.archtiger.nut.lock.core.annotation.NutLock)`；按 `AopUtils.getMostSpecificMethod` 取目标类方法，兼容 JDK 接口代理下注解只声明在实现类上的情形。
 - 切面标注 `@Order(Ordered.LOWEST_PRECEDENCE - 1)`，使锁通知先于默认优先级的 `@Transactional` 通知执行。
-- 用 `NutLockProperties` 构造 `LockProperties` 默认值，调用 `NutLockMethodResolver.resolve` 得到 `LockPlan`，按 `plan.bindings()` 自行组装 `NutLockTemplate` 后经 `run` 执行；`ProceedingJoinPoint.proceed()` 的受检异常经 `sneakyThrow` 原样穿过 `Supplier`，由编排层 finally 路径释放锁后传播，避免吞掉异常或丢失抑制异常。
+- 用 `NutLockProperties` 构造 `LockProperties` 默认值，调用 `NutLockMethodResolver.resolve` 得到 `LockRequest`，按 `request.bindings()` 自行组装 `NutLockTemplate` 后经 `run` 执行；`ProceedingJoinPoint.proceed()` 的受检异常经 `sneakyThrow` 原样穿过 `Supplier`，由编排层 finally 路径释放锁后传播，避免吞掉异常或丢失抑制异常。

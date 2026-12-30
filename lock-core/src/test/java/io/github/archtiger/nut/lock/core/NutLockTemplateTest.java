@@ -4,6 +4,7 @@ import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
 import io.github.archtiger.nut.lock.core.model.LockBundle;
+import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -44,7 +45,7 @@ class NutLockTemplateTest {
 
     @Test
     void run执行业务逻辑并返回结果() {
-        String result = NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
+        String result = NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
                 .properties(PROPERTIES).run(() -> "done:o1");
         assertThat(result).isEqualTo("done:o1");
     }
@@ -52,14 +53,14 @@ class NutLockTemplateTest {
     @Test
     void runWithoutResult执行业务逻辑() {
         AtomicBoolean executed = new AtomicBoolean();
-        NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> executed.set(true));
         assertThat(executed).isTrue();
     }
 
     @Test
     void 执行结束后释放锁() throws Exception {
-        NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
         assertThat(tryAcquireAsync(executor, "o1").get(2, TimeUnit.SECONDS)).isTrue();
@@ -67,9 +68,9 @@ class NutLockTemplateTest {
 
     @Test
     void 多个define按声明顺序组装锁项() {
-        NutLockTemplate.with(FORMATTER, executor)
-                .define(new OrderLock(), "o1")
-                .define(new StockLock(), "s1")
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor)
+                .define(binding(new OrderLock(), "o1"))
+                .define(binding(new StockLock(), "s1"))
                 .properties(PROPERTIES)
                 .runWithoutResult(() -> {
                 });
@@ -80,7 +81,7 @@ class NutLockTemplateTest {
 
     @Test
     void properties透传到锁计算产物() {
-        NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
+        NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
         LockBundle bundle = executor.bundles.get(0);
@@ -90,7 +91,7 @@ class NutLockTemplateTest {
 
     @Test
     void 业务逻辑抛异常时向外传播() {
-        assertThatThrownBy(() -> NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
+        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
                 .properties(PROPERTIES).run(() -> {
                     throw new IllegalArgumentException("business failed");
                 }))
@@ -100,7 +101,7 @@ class NutLockTemplateTest {
 
     @Test
     void 业务逻辑抛异常时仍释放锁() throws Exception {
-        assertThatThrownBy(() -> NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
+        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(new OrderLock(), "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                     throw new IllegalArgumentException("business failed");
                 }))
@@ -131,7 +132,7 @@ class NutLockTemplateTest {
         });
         assertThat(held.await(1, TimeUnit.SECONDS)).isTrue();
         AtomicBoolean executed = new AtomicBoolean();
-        assertThatThrownBy(() -> NutLockTemplate.with(FORMATTER, holder).define(new OrderLock(), "o1")
+        assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(holder).define(binding(new OrderLock(), "o1"))
                 .properties(LockProperties.builder().timeout(30).expire(0).build())
                 .run(() -> {
                     executed.set(true);
@@ -142,6 +143,10 @@ class NutLockTemplateTest {
         assertThat(executed).isFalse();
         release.countDown();
         assertThat(holding.get(2, TimeUnit.SECONDS)).isTrue();
+    }
+
+    private static LockDefinitionBinding binding(LockDefinition<String> definition, String param) {
+        return LockDefinitionBinding.builder().definition(definition).param(param).build();
     }
 
     private static LockBundle lockBundle(String key, long timeout, long expire) {

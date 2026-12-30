@@ -3,9 +3,8 @@ package io.github.archtiger.nut.lock.starter;
 import io.github.archtiger.nut.lock.core.NutLockMethodResolver;
 import io.github.archtiger.nut.lock.core.NutLockTemplate;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
-import io.github.archtiger.nut.lock.core.model.LockPlan;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.model.LockRequest;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -35,10 +34,10 @@ public class NutLockAspect {
     }
 
     /**
-     * 加锁执行目标方法：业务异常原样传播，finally 释放锁后再向外抛出。
+     * 加锁执行目标方法：业务异常经 sneakyThrow 原样穿过 Supplier 传播，finally 释放锁后再向外抛出。
      */
     @Around("@annotation(io.github.archtiger.nut.lock.core.annotation.NutLock)")
-    public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
+    public Object around(ProceedingJoinPoint joinPoint) {
         final Method method = AopUtils.getMostSpecificMethod(
                 ((MethodSignature) joinPoint.getSignature()).getMethod(),
                 AopUtils.getTargetClass(joinPoint.getTarget()));
@@ -46,8 +45,8 @@ public class NutLockAspect {
                 .timeout(properties.getTimeout())
                 .expire(properties.getExpire())
                 .build();
-        final LockPlan plan = NutLockMethodResolver.resolve(defaults, method, joinPoint.getArgs());
-        return assemble(plan).run(() -> {
+        final LockRequest request = NutLockMethodResolver.resolve(defaults, method, joinPoint.getArgs());
+        return assemble(request).run(() -> {
             try {
                 return joinPoint.proceed();
             } catch (Throwable e) {
@@ -57,17 +56,16 @@ public class NutLockAspect {
     }
 
     /**
-     * 按锁方案自行组装模板：解析期已校验 definition 与参数类型，此处擦除泛型安全。
+     * 按锁方案自行组装模板：绑定在构造期已校验参数类型，此处直接透传。
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private NutLockTemplate.Builder assemble(LockPlan plan) {
-        NutLockTemplate.DefineStep step = NutLockTemplate.with(layers.formatter(), layers.executor());
-        NutLockTemplate.PropertiesStep propertiesStep = null;
-        for (LockDefinitionBinding binding : plan.bindings()) {
-            propertiesStep = step.define((LockDefinition) binding.definition(), binding.param());
-            step = propertiesStep;
+    private NutLockTemplate.Builder assemble(LockRequest request) {
+        NutLockTemplate.PropertiesStep step = NutLockTemplate.begin()
+                .formatter(layers.formatter())
+                .executor(layers.executor());
+        for (LockDefinitionBinding binding : request.bindings()) {
+            step = step.define(binding);
         }
-        return propertiesStep.properties(plan.properties());
+        return step.properties(request.properties());
     }
 
     /**

@@ -5,8 +5,8 @@ import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.MethodParamUtil;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
-import io.github.archtiger.nut.lock.core.model.LockPlan;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
+import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 
 import java.lang.reflect.Method;
@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 方法级注解解析器：按方法入参收集 {@link NutLock} / {@link Item} 的锁定义、锁参数与属性，产出 {@link LockPlan} 纯数据。
+ * 方法级注解解析器：按方法入参收集 {@link NutLock} / {@link Item} 的锁定义、锁参数与属性，产出 {@link LockRequest} 纯数据。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -34,7 +34,7 @@ public final class NutLockMethodResolver {
      * @param args     方法实参，与形参顺序一致
      * @return 已收集锁项与最终属性的锁方案，由调用方自行组装 NutLockTemplate 执行
      */
-    public static LockPlan resolve(LockProperties defaults, Method method, Object[] args) {
+    public static LockRequest resolve(LockProperties defaults, Method method, Object[] args) {
         Objects.requireNonNull(defaults, "defaults must not be null");
         Objects.requireNonNull(method, "method must not be null");
         Objects.requireNonNull(args, "args must not be null");
@@ -59,7 +59,7 @@ public final class NutLockMethodResolver {
                     .param(params.get(i))
                     .build());
         }
-        return LockPlan.builder()
+        return LockRequest.builder()
                 .bindings(bindings)
                 .properties(resolveProperties(annotation, defaults))
                 .build();

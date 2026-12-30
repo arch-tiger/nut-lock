@@ -9,6 +9,10 @@ import java.util.function.Supplier;
  * 锁定义契约，提供业务对象对应的锁规格。
  * <p>
  * 实现类应为无状态单例；使用前须通过 {@link #register} 注册，运行期由 {@link #get} 取用。
+ * <p>
+ * 注册与读取统一按实现类类型做 {@code type.cast}，缓存层不额外校验实例类型：Spring 容器注入的 Bean 即使被 CGLIB 代理，
+ * 代理仍是目标实现类的子类，{@code type.cast} 成立，且缓存代理实例本身可保留依赖注入与增强，从而保证 Spring Bean
+ * 正常注册与获取；JDK 接口代理不是目标类实例，此时须以接口类型作为类型参数与注解 definition 值。
  *
  * @param <T> 锁键计算所依据的业务对象类型
  * @author LiXin

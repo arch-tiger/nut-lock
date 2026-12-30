@@ -4,9 +4,8 @@ import io.github.archtiger.nut.lock.core.annotation.Item;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockBundle;
-import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
 import io.github.archtiger.nut.lock.core.model.LockItem;
-import io.github.archtiger.nut.lock.core.model.LockPlan;
+import io.github.archtiger.nut.lock.core.model.LockRequest;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
@@ -66,6 +65,8 @@ class NutLockMethodResolverTest {
     static void registerDefinitions() {
         LockDefinition.register(OrderIdLock.class, OrderIdLock::new);
         LockDefinition.register(SkuIdLock.class, SkuIdLock::new);
+        LockDefinition.register(BridgedLock.class, BridgedLock::new);
+        LockDefinition.register(ObjectLock.class, ObjectLock::new);
     }
 
     @Test
@@ -208,16 +209,36 @@ class NutLockMethodResolverTest {
                 .hasMessageContaining("mixed");
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @Test
+    void 锁参数类型与定义T不匹配时报错() throws NoSuchMethodException {
+        Method method = method("wrongParamType", Integer.class);
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(DEFAULTS, method, new Object[]{1}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Lock param type mismatch: expected java.lang.String but got java.lang.Integer");
+    }
+
+    @Test
+    void 继承泛型基类的锁定义解析T() throws NoSuchMethodException {
+        Method method = method("bridged", String.class);
+        run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
+        assertThat(requests.get(0).items().stream().map(LockItem::key).toList()).containsExactly("bridged:o1");
+    }
+
+    @Test
+    void 锁定义T为Object时按Object校验() throws NoSuchMethodException {
+        Method method = method("objectTyped", String.class);
+        run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
+        assertThat(requests.get(0).items().stream().map(LockItem::key).toList()).containsExactly("object:o1");
+    }
+
     private <T> T run(LockProperties defaults, Method method, Object[] args, Supplier<T> action) {
-        LockPlan plan = NutLockMethodResolver.resolve(defaults, method, args);
-        NutLockTemplate.DefineStep step = NutLockTemplate.with(formatter, executor);
-        NutLockTemplate.PropertiesStep propertiesStep = null;
-        for (LockDefinitionBinding binding : plan.bindings()) {
-            propertiesStep = step.define((LockDefinition) binding.definition(), binding.param());
-            step = propertiesStep;
+        LockRequest request = NutLockMethodResolver.resolve(defaults, method, args);
+        NutLockTemplate.PropertiesStep propertiesStep = NutLockTemplate.begin().formatter(formatter).executor(executor)
+                .define(request.bindings().get(0));
+        for (int i = 1; i < request.bindings().size(); i++) {
+            propertiesStep = propertiesStep.define(request.bindings().get(i));
         }
-        return propertiesStep.properties(plan.properties()).run(action);
+        return propertiesStep.properties(request.properties()).run(action);
     }
 
     private void runWithoutResult(LockProperties defaults, Method method, Object[] args) {
@@ -251,6 +272,27 @@ class NutLockMethodResolverTest {
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("未注册").namespace("unregistered")
                     .partsCalculator(p -> List.of(p))
+                    .build();
+        }
+    }
+
+    private static class BridgedBaseLock<T> implements LockDefinition<T> {
+        @Override
+        public LockSpec<T> spec() {
+            return LockSpec.<T>builder().description("桥接").namespace("bridged")
+                    .partsCalculator(p -> List.of(String.valueOf(p)))
+                    .build();
+        }
+    }
+
+    private static final class BridgedLock extends BridgedBaseLock<String> {
+    }
+
+    private static final class ObjectLock implements LockDefinition<Object> {
+        @Override
+        public LockSpec<Object> spec() {
+            return LockSpec.<Object>builder().description("任意").namespace("object")
+                    .partsCalculator(p -> List.of(String.valueOf(p)))
                     .build();
         }
     }
@@ -326,6 +368,21 @@ class NutLockMethodResolverTest {
         })
         String mixedMode(String orderId, String skuId) {
             return orderId + ":" + skuId;
+        }
+
+        @NutLock({@Item(definition = OrderIdLock.class, paramName = "orderId")})
+        String wrongParamType(Integer orderId) {
+            return String.valueOf(orderId);
+        }
+
+        @NutLock({@Item(definition = BridgedLock.class, paramName = "orderId")})
+        String bridged(String orderId) {
+            return orderId;
+        }
+
+        @NutLock({@Item(definition = ObjectLock.class, paramName = "orderId")})
+        String objectTyped(String orderId) {
+            return orderId;
         }
     }
 }

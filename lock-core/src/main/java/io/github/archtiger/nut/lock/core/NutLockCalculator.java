@@ -16,9 +16,10 @@ import java.util.stream.Collectors;
  * <p>
  * 用法：
  * <pre>{@code
- * LockBundle bundle = NutLockCalculator.with(formatter)
- *         .define(orderCreateLock, orderLockParam)
- *         .define(stockDeductLock, stockLockParam)
+ * LockBundle bundle = NutLockCalculator.begin()
+ *         .formatter(formatter)
+ *         .define(LockDefinitionBinding.builder().definition(orderCreateLock).param(orderLockParam).build())
+ *         .define(LockDefinitionBinding.builder().definition(stockDeductLock).param(stockLockParam).build())
  *         .properties(properties)
  *         .calculate();
  * }</pre>
@@ -34,13 +35,26 @@ public final class NutLockCalculator {
     }
 
     /**
-     * 用指定的 key 格式化器创建分步构建器，格式化器可定制 LockItem.key 的生成规则。
+     * 开始分步计算：先指定 key 格式化器，随后定义锁。
      *
-     * @param formatter 锁 key 格式化器
-     * @return 定义锁步骤
+     * @return 格式化器步骤
      */
-    public static DefineStep with(LockKeyFormatter formatter) {
-        return new Steps(formatter);
+    public static FormatterStep begin() {
+        return new Steps();
+    }
+
+    /**
+     * 格式化器步骤：指定 key 格式化器后进入定义锁步骤。
+     */
+    public sealed interface FormatterStep permits Steps {
+
+        /**
+         * 指定 key 格式化器，决定 LockItem.key 的生成规则。
+         *
+         * @param formatter key 格式化器
+         * @return 定义锁步骤
+         */
+        DefineStep formatter(LockKeyFormatter formatter);
     }
 
     /**
@@ -49,14 +63,12 @@ public final class NutLockCalculator {
     public sealed interface DefineStep permits PropertiesStep, Steps {
 
         /**
-         * 定义一个锁及其参数对象，顺序即锁获取顺序。
+         * 定义一个锁定义与实参绑定，顺序即锁获取顺序。
          *
-         * @param definition 锁定义实例
-         * @param param      锁参数对象，类型匹配 definition 的泛型 T
-         * @param <T>        锁参数类型
+         * @param binding 锁定义与实参绑定，构造期已校验参数类型
          * @return 属性步骤，可继续定义锁或设置属性
          */
-        <T> PropertiesStep define(LockDefinition<T> definition, T param);
+        PropertiesStep define(LockDefinitionBinding binding);
     }
 
     /**
@@ -86,24 +98,25 @@ public final class NutLockCalculator {
         LockBundle calculate();
     }
 
-    private static final class Steps implements DefineStep, PropertiesStep, Calculator {
+    private static final class Steps implements FormatterStep, DefineStep, PropertiesStep, Calculator {
 
-        private final LockKeyFormatter formatter;
+        private LockKeyFormatter formatter;
         private final List<LockDefinitionBinding> pendingLocks = new ArrayList<>();
         private LockProperties properties;
 
-        private Steps(LockKeyFormatter formatter) {
-            this.formatter = Objects.requireNonNull(formatter, "formatter must not be null");
+        private Steps() {
         }
 
         @Override
-        public <T> PropertiesStep define(LockDefinition<T> definition, T param) {
-            Objects.requireNonNull(definition, "definition must not be null");
-            Objects.requireNonNull(param, "param must not be null");
-            pendingLocks.add(LockDefinitionBinding.builder()
-                    .definition(definition)
-                    .param(param)
-                    .build());
+        public DefineStep formatter(LockKeyFormatter formatter) {
+            this.formatter = Objects.requireNonNull(formatter, "formatter must not be null");
+            return this;
+        }
+
+        @Override
+        public PropertiesStep define(LockDefinitionBinding binding) {
+            Objects.requireNonNull(binding, "binding must not be null");
+            pendingLocks.add(binding);
             return this;
         }
 
