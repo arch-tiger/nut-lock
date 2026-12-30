@@ -149,8 +149,8 @@ public class NutLockAutoConfiguration {
     static class AopConfiguration {
 
         @Bean
-        NutLockAspect nutLockAspect(LockLayers layers, NutLockProperties properties) {
-            return new NutLockAspect(layers, properties);
+        NutLockAspect nutLockAspect(NutLockProperties properties, LockLayers layers) {
+            return new NutLockAspect(properties, layers);
         }
     }
 }

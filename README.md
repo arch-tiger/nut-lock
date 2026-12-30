@@ -192,7 +192,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
   传给 `NutLockCalculator` 纯计算锁信息，或自行组装 `NutLockTemplate` 编程式加锁。
 - `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` →
   `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面默认优先于 `@Transactional`
-  ，锁覆盖事务提交。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
+  ，锁覆盖事务提交，顺序可由 `plant-zen.nut.lock.order` 调整（默认 `Ordered.LOWEST_PRECEDENCE - 1`）。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
 
 ## 设计取舍
 

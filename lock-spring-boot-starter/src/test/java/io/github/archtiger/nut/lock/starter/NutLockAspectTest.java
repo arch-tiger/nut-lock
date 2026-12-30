@@ -211,6 +211,32 @@ class NutLockAspectTest {
                 });
     }
 
+    @Test
+    void 形参名按接口声明方法解析() {
+        contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
+                .withBean(NamedApi.class, NamedApiImpl::new)
+                .run(context -> {
+                    // 接口形参名为 orderId，实现类形参名为 rawId；注解与 paramName 写在接口上，
+                    // 若按 invocation.getMethod()（实现类方法）解析形参名会直接抛 "Cannot find parameter"。
+                    assertThat(context.getBean(NamedApi.class).load("o1")).isEqualTo("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
+                            .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
+                                    .containsExactly(FORMATTER.format(ORDER)));
+                });
+    }
+
+    @Test
+    void 父类注解优先于接口注解() {
+        contextRunner.withBean(LegacyServiceImpl.class, LegacyServiceImpl::new)
+                .run(context -> {
+                    // 父类 execute 标注 StockLock，接口 execute 标注 OrderLock；当前类无注解，
+                    // 按「父类链优先于接口」应命中父类的 StockLock。
+                    context.getBean(LegacyServiceImpl.class).execute("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles.get(0).items().stream()
+                            .map(LockItem::key).toList()).containsExactly(FORMATTER.format(STOCK));
+                });
+    }
+
     private static CompletableFuture<Boolean> tryAcquireAsync(LockExecutor executor, LockIdentity identity) {
         return CompletableFuture.supplyAsync(() -> {
             String key = FORMATTER.format(identity);
@@ -379,6 +405,33 @@ class NutLockAspectTest {
     }
 
     static class InheritingService extends MiddleService {
+    }
+
+    interface NamedApi {
+        @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
+        String load(String orderId);
+    }
+
+    static class NamedApiImpl implements NamedApi {
+        @Override
+        public String load(String rawId) {
+            return rawId;
+        }
+    }
+
+    interface LegacyApi {
+        @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
+        String execute(String orderId);
+    }
+
+    static class LegacyBase {
+        @NutLock({@Item(definition = StockLock.class, paramName = "orderId")})
+        public String execute(String orderId) {
+            return orderId;
+        }
+    }
+
+    static class LegacyServiceImpl extends LegacyBase implements LegacyApi {
     }
 
     static final class OrderLock implements LockDefinition<String> {

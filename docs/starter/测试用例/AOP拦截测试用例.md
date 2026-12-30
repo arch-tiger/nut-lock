@@ -22,6 +22,8 @@
 | 12 | 实现类注解覆盖接口注解时长 | 同上，实现类注解指定 `timeout=200`、接口为 `1000` | `LockBundle.properties().timeout()` 为 `200` | 实现类注解覆盖接口注解时长 |
 | 13 | 子类覆写优先于父类 | 三层继承，父类与子类覆写方法各标注 `@NutLock` | 捕获的锁项 key 取子类注解 | 子类覆写注解优先于父类注解 |
 | 14 | 多层继承回退父类 | 中间类与子类无注解，父类方法标注 `@NutLock(timeout=1000)` | `LockBundle.properties().timeout()` 为 `1000` | 多层继承回退父类方法注解 |
+| 15 | 形参名按声明方法解析（JDK 代理） | `spring.aop.proxy-target-class=false`，接口方法标注 `@NutLock(paramName="orderId")`，实现类同方法形参名为 `rawId` | 正常产出单锁信息，无 `Cannot find parameter` 异常 | 形参名基于声明注解的接口方法而非实现类方法 |
+| 16 | 父类注解优先于接口注解 | 当前类无注解，父类同签名方法标注 `StockLock`，接口同签名方法标注 `OrderLock` | 捕获的锁项 key 取父类注解的 StockLock | 父类链优先于接口 |
 
 ## 三、测试边界
 
