@@ -12,7 +12,7 @@ import java.lang.annotation.*;
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
-public @interface LockItem {
+public @interface Item {
     /**
      * 锁定义类型，提供锁规格（含 namespace 与锁键计算规则）
      */

@@ -2,7 +2,9 @@ package io.github.archtiger.nut.lock.core;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockBundle;
+import io.github.archtiger.nut.lock.core.model.LockIdentity;
+import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
@@ -13,14 +15,14 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 单锁计算器测试：验证缺省时长回退、正数透传与 key/描述组装。
+ * 锁计算器测试：验证单锁与联锁计算、缺省时长回退、正数透传与 key/描述组装。
  *
  * @author LiXin
  * @since 2026/12/30
  */
 class NutLockCalculatorTest {
 
-    private static final LockDefinition<String> DEFINITION = new LockDefinition<>() {
+    private static final LockDefinition<String> ORDER_DEFINITION = new LockDefinition<>() {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder()
@@ -31,64 +33,117 @@ class NutLockCalculatorTest {
         }
     };
 
+    private static final LockDefinition<String> STOCK_DEFINITION = new LockDefinition<>() {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder()
+                    .description("库存锁")
+                    .namespace("stock")
+                    .partsCalculator(s -> List.of(s))
+                    .build();
+        }
+    };
+
     private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
 
     @Test
     void 超时时间为0时回退默认超时() {
-        LockInfo info = calculate(0, 30_000L);
-        assertThat(info.properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
+        LockBundle bundle = calculate(0, 30_000L);
+        assertThat(bundle.properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
     }
 
     @Test
     void 超时时间为负数时回退默认超时() {
-        LockInfo info = calculate(-1, 30_000L);
-        assertThat(info.properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
+        LockBundle bundle = calculate(-1, 30_000L);
+        assertThat(bundle.properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
     }
 
     @Test
     void 超时时间为正数时原样透传() {
-        LockInfo info = calculate(2_000L, 30_000L);
-        assertThat(info.properties().timeout()).isEqualTo(2_000L);
+        LockBundle bundle = calculate(2_000L, 30_000L);
+        assertThat(bundle.properties().timeout()).isEqualTo(2_000L);
     }
 
     @Test
     void 过期时间为0时回退默认过期() {
-        LockInfo info = calculate(3_000L, 0);
-        assertThat(info.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        LockBundle bundle = calculate(3_000L, 0);
+        assertThat(bundle.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 过期时间为负数时回退默认过期() {
-        LockInfo info = calculate(3_000L, -1);
-        assertThat(info.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        LockBundle bundle = calculate(3_000L, -1);
+        assertThat(bundle.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 过期时间为正数时原样透传() {
-        LockInfo info = calculate(3_000L, 60_000L);
-        assertThat(info.properties().expire()).isEqualTo(60_000L);
+        LockBundle bundle = calculate(3_000L, 60_000L);
+        assertThat(bundle.properties().expire()).isEqualTo(60_000L);
     }
 
     @Test
     void 计算产物包含格式化key() {
-        LockInfo info = calculate(2_000L, 30_000L);
-        assertThat(info.key()).startsWith("nut_lock:order:");
-        assertThat(info.key()).isNotEqualTo("nut_lock:order:");
+        LockBundle bundle = calculate(2_000L, 30_000L);
+        assertThat(bundle.items().get(0).key()).startsWith("nut_lock:order:")
+                .isNotEqualTo("nut_lock:order:");
     }
 
     @Test
     void 描述包含规格命名空间与片段() {
-        LockInfo info = calculate(2_000L, 30_000L);
-        assertThat(info.description())
+        LockBundle bundle = calculate(2_000L, 30_000L);
+        assertThat(bundle.planText())
                 .contains("测试锁")
                 .contains("namespace=order")
                 .contains("parts=[o1]")
-                .contains(info.key());
+                .contains(bundle.items().get(0).key());
     }
 
-    private static LockInfo calculate(long timeout, long expire) {
+    @Test
+    void 单锁产物不是联锁() {
+        assertThat(calculate(2_000L, 30_000L).isMultiLock()).isFalse();
+    }
+
+    @Test
+    void 联锁按声明顺序产出锁项() {
+        LockBundle bundle = NutLockCalculator.with(FORMATTER)
+                .define(ORDER_DEFINITION, "o1")
+                .define(STOCK_DEFINITION, "s1")
+                .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
+                .calculate();
+        assertThat(bundle.items().stream().map(LockItem::key).toList()).containsExactly(
+                FORMATTER.format(identity("order", "o1")),
+                FORMATTER.format(identity("stock", "s1")));
+    }
+
+    @Test
+    void 联锁产物是联锁() {
+        LockBundle bundle = NutLockCalculator.with(FORMATTER)
+                .define(ORDER_DEFINITION, "o1")
+                .define(STOCK_DEFINITION, "s1")
+                .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
+                .calculate();
+        assertThat(bundle.isMultiLock()).isTrue();
+    }
+
+    @Test
+    void 联锁描述按声明顺序拼接各项描述() {
+        LockBundle bundle = NutLockCalculator.with(FORMATTER)
+                .define(ORDER_DEFINITION, "o1")
+                .define(STOCK_DEFINITION, "s1")
+                .properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build())
+                .calculate();
+        assertThat(bundle.planText())
+                .containsSubsequence(bundle.items().get(0).planText(), bundle.items().get(1).planText());
+    }
+
+    private static LockIdentity identity(String namespace, String part) {
+        return LockIdentity.builder().namespace(namespace).parts(List.of(part)).build();
+    }
+
+    private static LockBundle calculate(long timeout, long expire) {
         return NutLockCalculator.with(FORMATTER)
-                .define(DEFINITION, "o1")
+                .define(ORDER_DEFINITION, "o1")
                 .properties(LockProperties.builder().timeout(timeout).expire(expire).build())
                 .calculate();
     }

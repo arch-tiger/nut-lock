@@ -1,7 +1,7 @@
 package io.github.archtiger.nut.lock.core;
 
+import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
@@ -13,10 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /**
- * 分布式锁模板：分步收集锁定义与参数，run 时经 {@link NutLockCalculator} 逐项计算锁信息、交执行层组装分布式锁并加锁，finally 释放。
+ * 分布式锁模板：分步收集锁定义与参数，run 时经 {@link NutLockCalculator} 计算锁计算产物、交执行层组装分布式锁并加锁，finally 释放。
  * <p>
  * 用法：
  * <pre>{@code
@@ -39,7 +38,7 @@ public final class NutLockTemplate {
     /**
      * 用 key 格式化器与执行层组件创建分步构建器，run 时才计算、加锁与释放。
      *
-     * @param formatter key 格式化器，决定 LockInfo.key 的生成规则
+     * @param formatter key 格式化器，决定 LockItem.key 的生成规则
      * @param executor  执行层组件
      * @return 定义锁步骤，尚未设置属性时不可执行 run
      */
@@ -83,14 +82,14 @@ public final class NutLockTemplate {
     public interface Builder {
 
         /**
-         * 编排锁信息、加锁，执行无返回值的业务逻辑后释放锁。
+         * 编排锁计算产物、加锁，执行无返回值的业务逻辑后释放锁。
          *
          * @param action 受锁保护的业务逻辑
          */
         void runWithoutResult(Runnable action);
 
         /**
-         * 编排锁信息、加锁，执行有返回值的业务逻辑并返回结果，最后释放锁。
+         * 编排锁计算产物、加锁，执行有返回值的业务逻辑并返回结果，最后释放锁。
          *
          * @param action 受锁保护的业务逻辑
          * @param <T>    返回值类型
@@ -151,19 +150,19 @@ public final class NutLockTemplate {
         }
 
         /**
-         * 逐项计算锁信息后加锁，输出描述便于加锁失败时定位。
+         * 经计算器产出锁计算产物后加锁，输出描述便于加锁失败时定位。
          */
         @SuppressWarnings({"unchecked", "rawtypes"})
         private DistributedLock acquire() {
-            List<LockInfo> infos = pendingLocks.stream()
-                    .map(binding -> NutLockCalculator.with(formatter)
-                            .define((LockDefinition) binding.definition(), binding.param())
-                            .properties(properties)
-                            .calculate())
-                    .toList();
-            String description = infos.stream().map(LockInfo::description).collect(Collectors.joining(","));
-            log.info("Acquiring distributed lock: {}", description);
-            DistributedLock lock = executor.execute(infos);
+            NutLockCalculator.DefineStep defineStep = NutLockCalculator.with(formatter);
+            NutLockCalculator.PropertiesStep propertiesStep = null;
+            for (LockDefinitionBinding binding : pendingLocks) {
+                propertiesStep = defineStep.define((LockDefinition) binding.definition(), binding.param());
+                defineStep = propertiesStep;
+            }
+            LockBundle bundle = propertiesStep.properties(properties).calculate();
+            log.info("Acquiring distributed lock: {}", bundle.planText());
+            DistributedLock lock = executor.execute(bundle);
             lock.lock();
             return lock;
         }

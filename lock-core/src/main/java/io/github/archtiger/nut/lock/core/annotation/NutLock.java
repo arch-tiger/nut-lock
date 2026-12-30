@@ -15,7 +15,7 @@ public @interface NutLock {
     /**
      * 锁项数组，声明顺序即获取顺序
      */
-    LockItem[] value();
+    Item[] value();
 
     /**
      * 获取锁的超时时间（毫秒），缺省 0 表示使用全局默认

@@ -1,6 +1,6 @@
 package io.github.archtiger.nut.lock.core;
 
-import io.github.archtiger.nut.lock.core.annotation.LockItem;
+import io.github.archtiger.nut.lock.core.annotation.Item;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.MethodParamUtil;
@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 方法级注解解析器：按方法入参收集 {@link NutLock} / {@link LockItem} 的锁定义、锁参数与属性，产出 {@link LockPlan} 纯数据。
+ * 方法级注解解析器：按方法入参收集 {@link NutLock} / {@link Item} 的锁定义、锁参数与属性，产出 {@link LockPlan} 纯数据。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -27,7 +27,7 @@ public final class NutLockMethodResolver {
     }
 
     /**
-     * 按方法入参解析 {@link NutLock} / {@link LockItem}，校验注解声明并组装锁方案。
+     * 按方法入参解析 {@link NutLock} / {@link Item}，校验注解声明并组装锁方案。
      *
      * @param defaults 全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
      * @param method   声明 {@link NutLock} 的方法
@@ -43,7 +43,7 @@ public final class NutLockMethodResolver {
         if (annotation == null) {
             throw new IllegalStateException("@NutLock is missing on method " + method);
         }
-        LockItem[] items = annotation.value();
+        Item[] items = annotation.value();
         if (items.length == 0) {
             throw new IllegalStateException("@NutLock requires at least one @LockItem");
         }
@@ -51,7 +51,7 @@ public final class NutLockMethodResolver {
             throw new IllegalArgumentException("args length must match method parameter count: " + method);
         }
         List<Object> params = MethodParamUtil.resolveAll(
-                Arrays.stream(items).map(LockItem::paramName).toList(), method, args);
+                Arrays.stream(items).map(Item::paramName).toList(), method, args);
         List<LockDefinitionBinding> bindings = new ArrayList<>(items.length);
         for (int i = 0; i < items.length; i++) {
             bindings.add(LockDefinitionBinding.builder()

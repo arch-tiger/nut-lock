@@ -3,8 +3,9 @@ package io.github.archtiger.nut.lock.core;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
+import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
@@ -65,26 +66,26 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void 多个define按声明顺序组装单锁信息() {
+    void 多个define按声明顺序组装锁项() {
         NutLockTemplate.with(FORMATTER, executor)
                 .define(new OrderLock(), "o1")
                 .define(new StockLock(), "s1")
                 .properties(PROPERTIES)
                 .runWithoutResult(() -> {
                 });
-        assertThat(executor.infos.get(0).stream().map(LockInfo::key).toList()).containsExactly(
+        assertThat(executor.bundles.get(0).items().stream().map(LockItem::key).toList()).containsExactly(
                 FORMATTER.format(LockIdentity.builder().namespace("order").parts(List.of("o1")).build()),
                 FORMATTER.format(LockIdentity.builder().namespace("stock").parts(List.of("s1")).build()));
     }
 
     @Test
-    void properties透传到单锁信息() {
+    void properties透传到锁计算产物() {
         NutLockTemplate.with(FORMATTER, executor).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
-        LockInfo info = executor.infos.get(0).get(0);
-        assertThat(info.properties().timeout()).isEqualTo(PROPERTIES.timeout());
-        assertThat(info.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        LockBundle bundle = executor.bundles.get(0);
+        assertThat(bundle.properties().timeout()).isEqualTo(PROPERTIES.timeout());
+        assertThat(bundle.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
@@ -113,7 +114,7 @@ class NutLockTemplateTest {
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CompletableFuture<Boolean> holding = CompletableFuture.supplyAsync(() -> {
-            DistributedLock lock = holder.execute(List.of(lockInfo("o1", 1_000L, 0)));
+            DistributedLock lock = holder.execute(lockBundle("o1", 1_000L, 0));
             lock.lock();
             try {
                 held.countDown();
@@ -143,21 +144,23 @@ class NutLockTemplateTest {
         assertThat(holding.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
-    private static LockInfo lockInfo(String key, long timeout, long expire) {
+    private static LockBundle lockBundle(String key, long timeout, long expire) {
         LockIdentity identity = LockIdentity.builder().namespace("order").parts(List.of(key)).build();
         // 模拟上层 Calculator 下发终态值：缺省时长回退全局默认，执行端只接收正数终态。
         long finalTimeout = timeout > 0 ? timeout : LockConstant.DEFAULT_TIMEOUT;
         long finalExpire = expire > 0 ? expire : LockConstant.DEFAULT_EXPIRE;
-        return LockInfo.builder()
-                .key(FORMATTER.format(identity))
+        String formattedKey = FORMATTER.format(identity);
+        String itemPlanText = "订单 [namespace=order, parts=[" + key + "]]";
+        return LockBundle.builder()
+                .items(List.of(new LockItem(formattedKey, itemPlanText)))
                 .properties(LockProperties.builder().timeout(finalTimeout).expire(finalExpire).build())
-                .description("订单 [namespace=order, parts=[" + key + "]]")
+                .planText(itemPlanText)
                 .build();
     }
 
     private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockExecutor executor, String key) {
         return CompletableFuture.supplyAsync(() -> {
-            DistributedLock lock = executor.execute(List.of(lockInfo(key, 0, 0)));
+            DistributedLock lock = executor.execute(lockBundle(key, 0, 0));
             lock.lock();
             try {
                 return true;
@@ -168,12 +171,12 @@ class NutLockTemplateTest {
     }
 
     private static final class CapturingInMemoryLockExecutor extends InMemoryLockExecutor {
-        private final List<List<LockInfo>> infos = new ArrayList<>();
+        private final List<LockBundle> bundles = new ArrayList<>();
 
         @Override
-        public DistributedLock execute(List<LockInfo> infos) {
-            this.infos.add(infos);
-            return super.execute(infos);
+        public DistributedLock execute(LockBundle bundle) {
+            this.bundles.add(bundle);
+            return super.execute(bundle);
         }
     }
 

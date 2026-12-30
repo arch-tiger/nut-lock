@@ -2,8 +2,9 @@ package io.github.archtiger.nut.lock.core.memory;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor.Lease;
+import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
@@ -36,9 +37,9 @@ class InMemoryLockExecutorTest {
     @Test
     void 持有期间其他线程获取超时报错() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock lock = executeAndLock(executor, infos(List.of(ORDER), 200, 0));
+        DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 0));
         try {
-            CompletableFuture<Boolean> other = tryAcquireAsync(executor, infos(List.of(ORDER), 30, 0));
+            CompletableFuture<Boolean> other = tryAcquireAsync(executor, bundle(List.of(ORDER), 30, 0));
             assertThatThrownBy(() -> other.get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(IllegalStateException.class)
@@ -51,23 +52,23 @@ class InMemoryLockExecutorTest {
     @Test
     void 释放后其他线程可获取() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock lock = executeAndLock(executor, infos(List.of(ORDER), 200, 0));
+        DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 0));
         try {
             assertThat(lock.isHeldByCurrentThread()).isTrue();
         } finally {
             lock.unlock();
         }
-        CompletableFuture<Boolean> other = tryAcquireAsync(executor, infos(List.of(ORDER), 200, 0));
+        CompletableFuture<Boolean> other = tryAcquireAsync(executor, bundle(List.of(ORDER), 200, 0));
         assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
     void 租期到期后其他线程可抢占() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock lock = executeAndLock(executor, infos(List.of(ORDER), 200, 80));
+        DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 80));
         try {
             Thread.sleep(150);
-            CompletableFuture<Boolean> other = tryAcquireAsync(executor, infos(List.of(ORDER), 200, 0));
+            CompletableFuture<Boolean> other = tryAcquireAsync(executor, bundle(List.of(ORDER), 200, 0));
             assertThat(other.get(2, TimeUnit.SECONDS)).isTrue();
         } finally {
             lock.unlock();
@@ -77,11 +78,11 @@ class InMemoryLockExecutorTest {
     @Test
     void 原持有者过期后释放不误删新持有者锁() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock first = executeAndLock(executor, infos(List.of(ORDER), 200, 60));
+        DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 200, 60));
         CountDownLatch secondAcquired = new CountDownLatch(1);
         CountDownLatch releaseSecond = new CountDownLatch(1);
         CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> {
-            DistributedLock lock = executeAndLock(executor, infos(List.of(ORDER), 500, 0));
+            DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 500, 0));
             try {
                 secondAcquired.countDown();
                 try {
@@ -98,7 +99,7 @@ class InMemoryLockExecutorTest {
         Thread.sleep(120);
         assertThat(secondAcquired.await(1, TimeUnit.SECONDS)).isTrue();
         first.unlock();
-        CompletableFuture<Boolean> third = tryAcquireAsync(executor, infos(List.of(ORDER), 30, 0));
+        CompletableFuture<Boolean> third = tryAcquireAsync(executor, bundle(List.of(ORDER), 30, 0));
         assertThatThrownBy(() -> third.get(2, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .hasCauseInstanceOf(IllegalStateException.class)
@@ -110,9 +111,9 @@ class InMemoryLockExecutorTest {
     @Test
     void execute后未调用lock不获取锁() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock deferred = executor.execute(infos(List.of(ORDER), 30, 0));
+        DistributedLock deferred = executor.execute(bundle(List.of(ORDER), 30, 0));
         assertThat(deferred.isHeldByCurrentThread()).isFalse();
-        assertThat(tryAcquireAsync(executor, infos(List.of(ORDER), 200, 0)).get(2, TimeUnit.SECONDS)).isTrue();
+        assertThat(tryAcquireAsync(executor, bundle(List.of(ORDER), 200, 0)).get(2, TimeUnit.SECONDS)).isTrue();
         assertThatThrownBy(deferred::unlock)
                 .isInstanceOf(IllegalMonitorStateException.class)
                 .hasMessageContaining("Lock is not held by current thread");
@@ -121,7 +122,7 @@ class InMemoryLockExecutorTest {
     @Test
     void 未加锁直接释放报错() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock lock = executor.execute(infos(List.of(ORDER), 200, 0));
+        DistributedLock lock = executor.execute(bundle(List.of(ORDER), 200, 0));
         assertThatThrownBy(lock::unlock)
                 .isInstanceOf(IllegalMonitorStateException.class)
                 .hasMessageContaining("Lock is not held by current thread");
@@ -130,8 +131,8 @@ class InMemoryLockExecutorTest {
     @Test
     void 联锁按声明顺序获取并输出明文() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        List<LockInfo> infos = infos(List.of(ORDER, STOCK), 200, 0);
-        DistributedLock lock = executeAndLock(executor, infos);
+        LockBundle bundle = bundle(List.of(ORDER, STOCK), 200, 0);
+        DistributedLock lock = executeAndLock(executor, bundle);
         try {
             assertThat(lock.description())
                     .containsSubsequence("namespace=order, parts=[o1]", "namespace=stock, parts=[s1]");
@@ -145,7 +146,7 @@ class InMemoryLockExecutorTest {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         CountDownLatch secondHeld = new CountDownLatch(1);
         CompletableFuture<Boolean> holder = CompletableFuture.supplyAsync(() -> {
-            DistributedLock lock = executeAndLock(executor, infos(List.of(STOCK), 500, 0));
+            DistributedLock lock = executeAndLock(executor, bundle(List.of(STOCK), 500, 0));
             try {
                 secondHeld.countDown();
                 sleep(200);
@@ -155,10 +156,10 @@ class InMemoryLockExecutorTest {
             }
         });
         assertThat(secondHeld.await(1, TimeUnit.SECONDS)).isTrue();
-        assertThatThrownBy(() -> executeAndLock(executor, infos(List.of(ORDER, STOCK), 30, 0)))
+        assertThatThrownBy(() -> executeAndLock(executor, bundle(List.of(ORDER, STOCK), 30, 0)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Lock acquire timed out");
-        DistributedLock free = executeAndLock(executor, infos(List.of(ORDER), 30, 0));
+        DistributedLock free = executeAndLock(executor, bundle(List.of(ORDER), 30, 0));
         try {
             assertThat(free.isHeldByCurrentThread()).isTrue();
         } finally {
@@ -170,7 +171,7 @@ class InMemoryLockExecutorTest {
     @Test
     void 非持有线程释放锁时报错() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock lock = executeAndLock(executor, infos(List.of(ORDER), 200, 0));
+        DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 0));
         try {
             CompletableFuture<Void> other = CompletableFuture.runAsync(lock::unlock);
             assertThatThrownBy(() -> other.get(2, TimeUnit.SECONDS))
@@ -184,15 +185,14 @@ class InMemoryLockExecutorTest {
     @Test
     void 明文与压缩key同时出现在诊断描述中() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        assertThat(infos(List.of(ORDER), 200, 0).stream()
-                .map(LockInfo::description).collect(Collectors.joining(",")))
+        assertThat(bundle(List.of(ORDER), 200, 0).planText())
                 .matches("namespace=order, parts=\\[o1\\] \\(nut_lock:order:[0-9a-f]{32}\\)");
     }
 
     @Test
     void 租期到期后释放仍可正常释放() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        DistributedLock lock = executeAndLock(executor, infos(List.of(ORDER), 200, 60));
+        DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 60));
         Thread.sleep(120);
         assertThatCode(lock::unlock).doesNotThrowAnyException();
     }
@@ -200,16 +200,16 @@ class InMemoryLockExecutorTest {
     @Test
     void 释放后租期条目被清除() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        executeAndLock(executor, infos(List.of(ORDER), 200, 0)).unlock();
+        executeAndLock(executor, bundle(List.of(ORDER), 200, 0)).unlock();
         assertThat(executor.activeLeaseCount()).isZero();
     }
 
     @Test
     void 租期到期后过期条目被清理() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        executeAndLock(executor, infos(List.of(ORDER), 200, 60));
+        executeAndLock(executor, bundle(List.of(ORDER), 200, 60));
         Thread.sleep(120);
-        DistributedLock lock = executeAndLock(executor, infos(List.of(STOCK), 200, 0));
+        DistributedLock lock = executeAndLock(executor, bundle(List.of(STOCK), 200, 0));
         try {
             assertThat(executor.activeLeaseCount()).isEqualTo(1);
         } finally {
@@ -245,19 +245,22 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 空单锁信息在加锁前报错() {
-        InMemoryLockExecutor executor = new InMemoryLockExecutor();
-        assertThatThrownBy(() -> executor.execute(List.of()))
+    void 空锁项在构造锁计算产物时报错() {
+        assertThatThrownBy(() -> LockBundle.builder()
+                .items(List.of())
+                .properties(LockProperties.builder().timeout(200).expire(0).build())
+                .planText("test")
+                .build())
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("LockExecutor requires at least one lock info");
+                .hasMessage("items must not be empty");
     }
 
     @Test
-    void null单锁信息在加锁前报错() {
+    void null锁计算产物在加锁前报错() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         assertThatThrownBy(() -> executor.execute(null))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("LockExecutor requires at least one lock info");
+                .hasMessage("LockExecutor requires a lock bundle");
     }
 
     @Test
@@ -319,15 +322,15 @@ class InMemoryLockExecutorTest {
                 .hasMessage("namespace must not contain '/'");
     }
 
-    private static DistributedLock executeAndLock(InMemoryLockExecutor executor, List<LockInfo> infos) {
-        DistributedLock lock = executor.execute(infos);
+    private static DistributedLock executeAndLock(InMemoryLockExecutor executor, LockBundle bundle) {
+        DistributedLock lock = executor.execute(bundle);
         lock.lock();
         return lock;
     }
 
-    private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockExecutor executor, List<LockInfo> infos) {
+    private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockExecutor executor, LockBundle bundle) {
         return CompletableFuture.supplyAsync(() -> {
-            DistributedLock lock = executeAndLock(executor, infos);
+            DistributedLock lock = executeAndLock(executor, bundle);
             try {
                 return true;
             } finally {
@@ -336,20 +339,23 @@ class InMemoryLockExecutorTest {
         });
     }
 
-    private static LockInfo info(LockIdentity identity, long timeout, long expire) {
+    private static LockItem item(LockIdentity identity) {
         String key = FORMATTER.format(identity);
+        return new LockItem(key,
+                "namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")");
+    }
+
+    private static LockBundle bundle(List<LockIdentity> identities, long timeout, long expire) {
         // 模拟上层 Calculator 下发终态值：缺省时长回退全局默认，执行端只接收正数终态。
         long finalTimeout = timeout > 0 ? timeout : LockConstant.DEFAULT_TIMEOUT;
         long finalExpire = expire > 0 ? expire : LockConstant.DEFAULT_EXPIRE;
-        return LockInfo.builder()
-                .key(key)
+        List<LockItem> items = identities.stream().map(InMemoryLockExecutorTest::item).toList();
+        String planText = items.stream().map(LockItem::planText).collect(Collectors.joining(","));
+        return LockBundle.builder()
+                .items(items)
                 .properties(LockProperties.builder().timeout(finalTimeout).expire(finalExpire).build())
-                .description("namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")")
+                .planText(planText)
                 .build();
-    }
-
-    private static List<LockInfo> infos(List<LockIdentity> identities, long timeout, long expire) {
-        return identities.stream().map(identity -> info(identity, timeout, expire)).toList();
     }
 
     private static void sleep(long millis) {

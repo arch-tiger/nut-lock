@@ -1,7 +1,8 @@
 package io.github.archtiger.nut.lock.core.memory;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockBundle;
+import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
 
@@ -14,7 +15,6 @@ import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.stream.Collectors;
 
 /**
  * 进程内锁执行层：按压缩 key 维护 ReentrantLock 租期，产出延迟加锁的分布式锁。
@@ -34,15 +34,14 @@ public class InMemoryLockExecutor implements LockExecutor {
     private final ConcurrentSkipListSet<Lease> expirations = new ConcurrentSkipListSet<>(BY_EXPIRY);
 
     @Override
-    public DistributedLock execute(List<LockInfo> infos) {
-        if (infos == null || infos.isEmpty()) {
-            throw new IllegalArgumentException("LockExecutor requires at least one lock info");
+    public DistributedLock execute(LockBundle bundle) {
+        if (bundle == null) {
+            throw new IllegalArgumentException("LockExecutor requires a lock bundle");
         }
-        List<String> keys = infos.stream().map(LockInfo::key).toList();
-        long waitNanos = LockConstant.TIME_UNIT.toNanos(infos.get(0).properties().timeout());
-        long leaseNanos = LockConstant.TIME_UNIT.toNanos(infos.get(0).properties().expire());
-        String description = infos.stream().map(LockInfo::description).collect(Collectors.joining(","));
-        return new InMemoryDistributedLock(this, keys, waitNanos, leaseNanos, description);
+        List<String> keys = bundle.items().stream().map(LockItem::key).toList();
+        long waitNanos = LockConstant.TIME_UNIT.toNanos(bundle.properties().timeout());
+        long leaseNanos = LockConstant.TIME_UNIT.toNanos(bundle.properties().expire());
+        return new InMemoryDistributedLock(this, keys, waitNanos, leaseNanos, bundle.planText());
     }
 
     /**

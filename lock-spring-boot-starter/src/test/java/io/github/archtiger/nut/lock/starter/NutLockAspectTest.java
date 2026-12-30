@@ -1,15 +1,15 @@
 package io.github.archtiger.nut.lock.starter;
 
-import io.github.archtiger.nut.lock.core.annotation.LockItem;
+import io.github.archtiger.nut.lock.core.annotation.Item;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
+import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.acquire.KeyPartsCalculator;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
@@ -63,9 +63,9 @@ class NutLockAspectTest {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             assertThat(service.single("o1")).isEqualTo("o1");
-            assertThat(context.getBean(CapturingExecutor.class).infos)
+            assertThat(context.getBean(CapturingExecutor.class).bundles)
                     .singleElement()
-                    .satisfies(infos -> assertThat(infos.stream().map(LockInfo::key).toList())
+                    .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
                             .containsExactly(FORMATTER.format(ORDER)));
         });
     }
@@ -75,7 +75,7 @@ class NutLockAspectTest {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             service.multi("o1", "s1");
-            assertThat(context.getBean(CapturingExecutor.class).infos.get(0).stream().map(LockInfo::key).toList())
+            assertThat(context.getBean(CapturingExecutor.class).bundles.get(0).items().stream().map(LockItem::key).toList())
                     .containsExactly(FORMATTER.format(ORDER),
                             FORMATTER.format(LockIdentity.builder().namespace("stock").parts(List.of("s1")).build()));
         });
@@ -86,9 +86,9 @@ class NutLockAspectTest {
         contextRunner.withPropertyValues("plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
                 .run(context -> {
                     context.getBean(TargetService.class).single("o1");
-                    LockInfo info = context.getBean(CapturingExecutor.class).infos.get(0).get(0);
-                    assertThat(info.properties().timeout()).isEqualTo(1000);
-                    assertThat(info.properties().expire()).isEqualTo(5000);
+                    LockBundle bundle = context.getBean(CapturingExecutor.class).bundles.get(0);
+                    assertThat(bundle.properties().timeout()).isEqualTo(1000);
+                    assertThat(bundle.properties().expire()).isEqualTo(5000);
                 });
     }
 
@@ -97,9 +97,9 @@ class NutLockAspectTest {
         contextRunner.withPropertyValues("plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
                 .run(context -> {
                     context.getBean(TargetService.class).customProperties("o1");
-                    LockInfo info = context.getBean(CapturingExecutor.class).infos.get(0).get(0);
-                    assertThat(info.properties().timeout()).isEqualTo(200);
-                    assertThat(info.properties().expire()).isEqualTo(600);
+                    LockBundle bundle = context.getBean(CapturingExecutor.class).bundles.get(0);
+                    assertThat(bundle.properties().timeout()).isEqualTo(200);
+                    assertThat(bundle.properties().expire()).isEqualTo(600);
                 });
     }
 
@@ -139,8 +139,8 @@ class NutLockAspectTest {
                 .withBean(Api.class, ApiImpl::new)
                 .run(context -> {
                     assertThat(context.getBean(Api.class).execute("o1")).isEqualTo("o1");
-                    assertThat(context.getBean(CapturingExecutor.class).infos).singleElement()
-                            .satisfies(infos -> assertThat(infos.stream().map(LockInfo::key).toList())
+                    assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
+                            .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
                                     .containsExactly(FORMATTER.format(ORDER)));
                 });
     }
@@ -148,12 +148,13 @@ class NutLockAspectTest {
     private static CompletableFuture<Boolean> tryAcquireAsync(LockExecutor executor, LockIdentity identity) {
         return CompletableFuture.supplyAsync(() -> {
             String key = FORMATTER.format(identity);
-            DistributedLock lock = executor.execute(List.of(
+            String planText = "namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")";
+            DistributedLock lock = executor.execute(LockBundle.builder()
+                    .items(List.of(new LockItem(key, planText)))
                     // 模拟上层 Calculator 下发终态值：expire=0 回退全局默认租期。
-                    LockInfo.builder().key(key)
-                            .properties(LockProperties.builder().timeout(1).expire(LockConstant.DEFAULT_EXPIRE).build())
-                            .description("namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")")
-                            .build()));
+                    .properties(LockProperties.builder().timeout(1).expire(LockConstant.DEFAULT_EXPIRE).build())
+                    .planText(planText)
+                    .build());
             lock.lock();
             try {
                 return true;
@@ -190,12 +191,12 @@ class NutLockAspectTest {
     }
 
     static final class CapturingExecutor extends InMemoryLockExecutor {
-        private final List<List<LockInfo>> infos = new ArrayList<>();
+        private final List<LockBundle> bundles = new ArrayList<>();
 
         @Override
-        public DistributedLock execute(List<LockInfo> infos) {
-            this.infos.add(infos);
-            return super.execute(infos);
+        public DistributedLock execute(LockBundle bundle) {
+            this.bundles.add(bundle);
+            return super.execute(bundle);
         }
     }
 
@@ -225,37 +226,37 @@ class NutLockAspectTest {
     static class TargetService {
         volatile boolean executed;
 
-        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
         String single(String orderId) {
             return orderId;
         }
 
         @NutLock({
-                @LockItem(definition = OrderLock.class, paramName = "orderId"),
-                @LockItem(definition = StockLock.class, paramName = "skuId")
+                @Item(definition = OrderLock.class, paramName = "orderId"),
+                @Item(definition = StockLock.class, paramName = "skuId")
         })
         String multi(String orderId, String skuId) {
             return orderId + ":" + skuId;
         }
 
-        @NutLock(value = {@LockItem(definition = OrderLock.class, paramName = "orderId")},
+        @NutLock(value = {@Item(definition = OrderLock.class, paramName = "orderId")},
                 timeout = 200, expire = 600)
         String customProperties(String orderId) {
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
         String throwsChecked(String orderId) throws IOException {
             throw new IOException("boom");
         }
 
-        @NutLock({@LockItem(definition = UnregisteredLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = UnregisteredLock.class, paramName = "orderId")})
         String withUnregistered(String orderId) {
             executed = true;
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
         String withTx(String orderId) {
             return orderId;
         }
@@ -267,7 +268,7 @@ class NutLockAspectTest {
 
     static class ApiImpl implements Api {
         @Override
-        @NutLock({@LockItem(definition = OrderLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
         public String execute(String orderId) {
             return orderId;
         }

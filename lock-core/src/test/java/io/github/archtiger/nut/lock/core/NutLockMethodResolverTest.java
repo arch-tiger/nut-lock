@@ -1,10 +1,11 @@
 package io.github.archtiger.nut.lock.core;
 
-import io.github.archtiger.nut.lock.core.annotation.LockItem;
+import io.github.archtiger.nut.lock.core.annotation.Item;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
-import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockPlan;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
@@ -19,7 +20,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,13 +34,13 @@ class NutLockMethodResolverTest {
 
     private static final LockProperties DEFAULTS = LockProperties.builder().timeout(3_000L).expire(0).build();
 
-    private final List<List<LockInfo>> requests = new ArrayList<>();
+    private final List<LockBundle> requests = new ArrayList<>();
 
     private final LockKeyFormatter formatter = identity ->
             identity.namespace() + ":" + String.join("-", identity.parts());
 
-    private final LockExecutor executor = infos -> {
-        requests.add(infos);
+    private final LockExecutor executor = bundle -> {
+        requests.add(bundle);
         return new DistributedLock() {
             @Override
             public void lock() {
@@ -57,7 +57,7 @@ class NutLockMethodResolverTest {
 
             @Override
             public String description() {
-                return infos.stream().map(LockInfo::description).collect(Collectors.joining(","));
+                return bundle.planText();
             }
         };
     };
@@ -72,14 +72,14 @@ class NutLockMethodResolverTest {
     void 单锁解析产出对应锁身份() throws NoSuchMethodException {
         Method method = method("single", String.class);
         run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).stream().map(LockInfo::key).toList()).containsExactly("order:o1");
+        assertThat(requests.get(0).items().stream().map(LockItem::key).toList()).containsExactly("order:o1");
     }
 
     @Test
     void 联锁按声明顺序收集锁身份() throws NoSuchMethodException {
         Method method = method("multi", String.class, String.class);
         run(DEFAULTS, method, new Object[]{"o1", "s1"}, () -> "o1:s1");
-        assertThat(requests.get(0).stream().map(LockInfo::key).toList()).containsExactly(
+        assertThat(requests.get(0).items().stream().map(LockItem::key).toList()).containsExactly(
                 "order:o1", "sku:s1");
     }
 
@@ -87,16 +87,16 @@ class NutLockMethodResolverTest {
     void 注解时长覆盖全局默认值() throws NoSuchMethodException {
         Method method = method("customProperties", String.class);
         run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(500);
-        assertThat(requests.get(0).get(0).properties().expire()).isEqualTo(1000);
+        assertThat(requests.get(0).properties().timeout()).isEqualTo(500);
+        assertThat(requests.get(0).properties().expire()).isEqualTo(1000);
     }
 
     @Test
     void 缺省时长取全局默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
         run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
-        assertThat(requests.get(0).get(0).properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        assertThat(requests.get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
+        assertThat(requests.get(0).properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
@@ -158,14 +158,14 @@ class NutLockMethodResolverTest {
     void timeout为负数时使用全局默认超时() throws NoSuchMethodException {
         Method method = method("negativeTimeout", String.class);
         run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
+        assertThat(requests.get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
     }
 
     @Test
     void expire为负数时使用全局默认过期() throws NoSuchMethodException {
         Method method = method("negativeExpire", String.class);
         run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).get(0).properties().expire())
+        assertThat(requests.get(0).properties().expire())
                 .isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
@@ -173,15 +173,15 @@ class NutLockMethodResolverTest {
     void 默认属性为非正数时使用默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
         run(LockProperties.builder().timeout(0).expire(-1).build(), method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
-        assertThat(requests.get(0).get(0).properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        assertThat(requests.get(0).properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
+        assertThat(requests.get(0).properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 索引形式paramName取对应实参() throws NoSuchMethodException {
         Method method = method("byIndex", String.class, String.class);
         run(DEFAULTS, method, new Object[]{"cmd", "o1"}, () -> "o1");
-        assertThat(requests.get(0).stream().map(LockInfo::key).toList()).containsExactly("order:o1");
+        assertThat(requests.get(0).items().stream().map(LockItem::key).toList()).containsExactly("order:o1");
     }
 
     @Test
@@ -257,31 +257,31 @@ class NutLockMethodResolverTest {
 
     private static final class Target {
 
-        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = OrderIdLock.class, paramName = "orderId")})
         String single(String orderId) {
             return orderId;
         }
 
         @NutLock({
-                @LockItem(definition = OrderIdLock.class, paramName = "orderId"),
-                @LockItem(definition = SkuIdLock.class, paramName = "skuId")
+                @Item(definition = OrderIdLock.class, paramName = "orderId"),
+                @Item(definition = SkuIdLock.class, paramName = "skuId")
         })
         String multi(String orderId, String skuId) {
             return orderId + ":" + skuId;
         }
 
-        @NutLock(value = {@LockItem(definition = OrderIdLock.class, paramName = "orderId")},
+        @NutLock(value = {@Item(definition = OrderIdLock.class, paramName = "orderId")},
                 timeout = 500, expire = 1000)
         String customProperties(String orderId) {
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "missing")})
+        @NutLock({@Item(definition = OrderIdLock.class, paramName = "missing")})
         String missingParam(String orderId) {
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = UnregisteredLock.class, paramName = "orderId")})
+        @NutLock({@Item(definition = UnregisteredLock.class, paramName = "orderId")})
         String unregistered(String orderId) {
             return orderId;
         }
@@ -291,12 +291,12 @@ class NutLockMethodResolverTest {
             return orderId;
         }
 
-        @NutLock(value = {@LockItem(definition = OrderIdLock.class, paramName = "orderId")}, timeout = -1)
+        @NutLock(value = {@Item(definition = OrderIdLock.class, paramName = "orderId")}, timeout = -1)
         String negativeTimeout(String orderId) {
             return orderId;
         }
 
-        @NutLock(value = {@LockItem(definition = OrderIdLock.class, paramName = "orderId")}, expire = -1)
+        @NutLock(value = {@Item(definition = OrderIdLock.class, paramName = "orderId")}, expire = -1)
         String negativeExpire(String orderId) {
             return orderId;
         }
@@ -305,24 +305,24 @@ class NutLockMethodResolverTest {
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "1")})
+        @NutLock({@Item(definition = OrderIdLock.class, paramName = "1")})
         String byIndex(String cmd, String orderId) {
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "5")})
+        @NutLock({@Item(definition = OrderIdLock.class, paramName = "5")})
         String indexOutOfBounds(String orderId) {
             return orderId;
         }
 
-        @NutLock({@LockItem(definition = OrderIdLock.class, paramName = "#abc")})
+        @NutLock({@Item(definition = OrderIdLock.class, paramName = "#abc")})
         String badFormat(String orderId) {
             return orderId;
         }
 
         @NutLock({
-                @LockItem(definition = OrderIdLock.class, paramName = "0"),
-                @LockItem(definition = SkuIdLock.class, paramName = "skuId")
+                @Item(definition = OrderIdLock.class, paramName = "0"),
+                @Item(definition = SkuIdLock.class, paramName = "skuId")
         })
         String mixedMode(String orderId, String skuId) {
             return orderId + ":" + skuId;
