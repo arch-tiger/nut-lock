@@ -1,16 +1,18 @@
 package io.github.archtiger.nut.lock.starter;
 
-import io.github.archtiger.nut.lock.core.LockItem;
-import io.github.archtiger.nut.lock.core.NutLock;
-import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
+import io.github.archtiger.nut.lock.core.annotation.LockItem;
+import io.github.archtiger.nut.lock.core.annotation.NutLock;
+import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockReleaser;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
+import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.model.LockRequest;
-import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
-import io.github.archtiger.nut.lock.core.spec.LockSpec;
+import io.github.archtiger.nut.lock.core.spec.acquire.KeyCalculator;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
+import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -44,6 +46,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NutLockAspectTest {
 
     private static final LockIdentity ORDER = new LockIdentity("order", List.of("o1"));
+    private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
+    private static final InMemoryLockReleaser RELEASER = new InMemoryLockReleaser();
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, NutLockAutoConfiguration.class))
@@ -56,13 +60,14 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 单锁方法被自动拦截并组装锁请求() {
+    void 单锁方法被自动拦截并组装单锁信息() {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             assertThat(service.single("o1")).isEqualTo("o1");
-            assertThat(context.getBean(CapturingAcquirer.class).requests)
+            assertThat(context.getBean(CapturingExecutor.class).infos)
                     .singleElement()
-                    .satisfies(request -> assertThat(request.identities()).containsExactly(ORDER));
+                    .satisfies(infos -> assertThat(infos.stream().map(LockInfo::identity).toList())
+                            .containsExactly(ORDER));
         });
     }
 
@@ -71,8 +76,8 @@ class NutLockAspectTest {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             service.multi("o1", "s1");
-            assertThat(context.getBean(CapturingAcquirer.class).requests.get(0).identities()).containsExactly(
-                    ORDER, new LockIdentity("stock", List.of("s1")));
+            assertThat(context.getBean(CapturingExecutor.class).infos.get(0).stream().map(LockInfo::identity).toList())
+                    .containsExactly(ORDER, new LockIdentity("stock", List.of("s1")));
         });
     }
 
@@ -81,8 +86,9 @@ class NutLockAspectTest {
         contextRunner.withPropertyValues("plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
                 .run(context -> {
                     context.getBean(TargetService.class).single("o1");
-                    assertThat(context.getBean(CapturingAcquirer.class).requests.get(0).properties())
-                            .isEqualTo(new LockProperties(1000, 5000));
+                    LockInfo info = context.getBean(CapturingExecutor.class).infos.get(0).get(0);
+                    assertThat(info.timeout()).isEqualTo(1000);
+                    assertThat(info.expire()).isEqualTo(5000);
                 });
     }
 
@@ -91,8 +97,9 @@ class NutLockAspectTest {
         contextRunner.withPropertyValues("plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
                 .run(context -> {
                     context.getBean(TargetService.class).customProperties("o1");
-                    assertThat(context.getBean(CapturingAcquirer.class).requests.get(0).properties())
-                            .isEqualTo(new LockProperties(200, 600));
+                    LockInfo info = context.getBean(CapturingExecutor.class).infos.get(0).get(0);
+                    assertThat(info.timeout()).isEqualTo(200);
+                    assertThat(info.expire()).isEqualTo(600);
                 });
     }
 
@@ -103,7 +110,7 @@ class NutLockAspectTest {
             assertThatThrownBy(() -> service.throwsChecked("o1"))
                     .isInstanceOf(IOException.class)
                     .hasMessage("boom");
-            assertThat(tryAcquireAsync(context.getBean(LockAcquirer.class), ORDER).get(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(tryAcquireAsync(context.getBean(LockLayers.class).executor(), ORDER).get(2, TimeUnit.SECONDS)).isTrue();
         });
     }
 
@@ -132,18 +139,20 @@ class NutLockAspectTest {
                 .withBean(Api.class, ApiImpl::new)
                 .run(context -> {
                     assertThat(context.getBean(Api.class).execute("o1")).isEqualTo("o1");
-                    assertThat(context.getBean(CapturingAcquirer.class).requests).singleElement()
-                            .satisfies(request -> assertThat(request.identities()).containsExactly(ORDER));
+                    assertThat(context.getBean(CapturingExecutor.class).infos).singleElement()
+                            .satisfies(infos -> assertThat(infos.stream().map(LockInfo::identity).toList())
+                                    .containsExactly(ORDER));
                 });
     }
 
-    private static CompletableFuture<Boolean> tryAcquireAsync(LockAcquirer acquirer, LockIdentity identity) {
+    private static CompletableFuture<Boolean> tryAcquireAsync(LockExecutor executor, LockIdentity identity) {
         return CompletableFuture.supplyAsync(() -> {
-            DistributedLock lock = acquirer.acquire(new LockRequest(List.of(identity), new LockProperties(1, 0)));
+            LockHandle handle = executor.execute(List.of(
+                    new LockInfo(identity, FORMATTER.format(identity), 1, 0)));
             try {
                 return true;
             } finally {
-                lock.unlock();
+                RELEASER.release(handle);
             }
         });
     }
@@ -153,8 +162,14 @@ class NutLockAspectTest {
 
         @Bean
         @Primary
-        CapturingAcquirer capturingAcquirer() {
-            return new CapturingAcquirer();
+        CapturingExecutor capturingExecutor() {
+            return new CapturingExecutor();
+        }
+
+        @Bean
+        @Primary
+        LockLayers capturingLayers(CapturingExecutor executor) {
+            return new LockLayers(FORMATTER, executor, RELEASER);
         }
 
         @Bean
@@ -163,18 +178,18 @@ class NutLockAspectTest {
         }
 
         @Bean
-        TransactionAspect transactionAspect(LockAcquirer acquirer) {
-            return new TransactionAspect(acquirer);
+        TransactionAspect transactionAspect(LockLayers layers) {
+            return new TransactionAspect(layers);
         }
     }
 
-    static final class CapturingAcquirer extends InMemoryLockAcquirer {
-        private final List<LockRequest> requests = new ArrayList<>();
+    static final class CapturingExecutor extends InMemoryLockExecutor {
+        private final List<List<LockInfo>> infos = new ArrayList<>();
 
         @Override
-        public DistributedLock acquire(LockRequest request) {
-            requests.add(request);
-            return super.acquire(request);
+        public LockHandle execute(List<LockInfo> infos) {
+            this.infos.add(infos);
+            return super.execute(infos);
         }
     }
 
@@ -183,16 +198,17 @@ class NutLockAspectTest {
     static class TransactionAspect {
         static volatile boolean lockHeldDuringTransaction;
 
-        private final LockAcquirer acquirer;
+        private final LockLayers layers;
 
-        TransactionAspect(LockAcquirer acquirer) {
-            this.acquirer = acquirer;
+        TransactionAspect(LockLayers layers) {
+            this.layers = layers;
         }
 
         @Around("execution(* io.github.archtiger.nut.lock.starter.NutLockAspectTest.TargetService.withTx(..))")
         public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
             try {
-                lockHeldDuringTransaction = !tryAcquireAsync(acquirer, ORDER).get(2, TimeUnit.SECONDS);
+                lockHeldDuringTransaction = !tryAcquireAsync(layers.executor(), ORDER)
+                        .get(2, TimeUnit.SECONDS);
             } catch (ExecutionException e) {
                 lockHeldDuringTransaction = true;
             }

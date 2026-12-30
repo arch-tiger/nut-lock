@@ -1,6 +1,6 @@
 package io.github.archtiger.nut.lock.core.internal;
 
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Objects;

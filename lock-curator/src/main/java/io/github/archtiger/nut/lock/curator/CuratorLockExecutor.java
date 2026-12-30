@@ -2,10 +2,9 @@ package io.github.archtiger.nut.lock.curator;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
-import io.github.archtiger.nut.lock.core.model.LockIdentity;
-import io.github.archtiger.nut.lock.core.model.LockRequest;
-import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
+import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
+import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
 import org.apache.curator.framework.CuratorFramework;
 import org.apache.curator.framework.recipes.locks.InterProcessLock;
 import org.apache.curator.framework.recipes.locks.InterProcessMultiLock;
@@ -15,37 +14,40 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 基于 Curator 的 LockAcquirer 实现：单锁用 InterProcessMutex，联锁用 InterProcessMultiLock。
+ * 基于 Curator 的执行层：单锁用 InterProcessMutex，联锁用 InterProcessMultiLock。
  * <p>
  * ZooKeeper 临时顺序节点随客户端会话失效自动释放，故 expire 不参与加锁；
  * timeout 作为 acquire 的等待时间，超时未获取抛异常。
  *
  * @author LiXin
- * @since 2026/12/28
+ * @since 2026/12/30
  */
-public class CuratorLockAcquirer implements LockAcquirer {
+public class CuratorLockExecutor implements LockExecutor {
 
     private final CuratorFramework client;
 
-    public CuratorLockAcquirer(CuratorFramework client) {
+    public CuratorLockExecutor(CuratorFramework client) {
         this.client = client;
     }
 
     @Override
-    public DistributedLock acquire(LockRequest request) {
+    public LockHandle execute(List<LockInfo> infos) {
+        if (infos == null || infos.isEmpty()) {
+            throw new IllegalArgumentException("LockExecutor requires at least one lock info");
+        }
         List<InterProcessMutex> mutexes = new ArrayList<>();
         List<InterProcessLock> locks = new ArrayList<>();
-        for (LockIdentity identity : request.identities()) {
-            InterProcessMutex mutex = new InterProcessMutex(client, toCompressedKey(identity));
+        for (LockInfo info : infos) {
+            InterProcessMutex mutex = new InterProcessMutex(client, info.key());
             mutexes.add(mutex);
             locks.add(mutex);
         }
         InterProcessLock lock = locks.size() == 1 ? locks.get(0) : new InterProcessMultiLock(locks);
-        String identity = describe(request);
+        String identity = describe(infos);
 
         boolean acquired;
         try {
-            acquired = lock.acquire(LockTimeUtil.timeout(request.properties()), LockConstant.TIME_UNIT);
+            acquired = lock.acquire(LockTimeUtil.timeout(infos.get(0).timeout()), LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);
@@ -55,14 +57,6 @@ public class CuratorLockAcquirer implements LockAcquirer {
         if (!acquired) {
             throw new IllegalStateException("Lock acquire timed out: " + identity);
         }
-        return new CuratorDistributedLock(lock, List.copyOf(mutexes), identity);
-    }
-
-    /**
-     * LockIdentity 转压缩 ZooKeeper 锁路径：namespace 保持明文便于按业务域排查，parts 拼接后经 XXH3-128 压缩为定长节点名。
-     */
-    @Override
-    public String toCompressedKey(LockIdentity identity) {
-        return "/" + identity.namespace() + "/" + identity.compressedParts();
+        return new CuratorLockHandle(lock, List.copyOf(mutexes), identity);
     }
 }

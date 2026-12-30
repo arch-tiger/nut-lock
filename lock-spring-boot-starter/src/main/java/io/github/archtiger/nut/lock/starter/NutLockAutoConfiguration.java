@@ -1,9 +1,14 @@
 package io.github.archtiger.nut.lock.starter;
 
-import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
-import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
-import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
+import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockReleaser;
+import io.github.archtiger.nut.lock.curator.CuratorKeyFormatter;
+import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
+import io.github.archtiger.nut.lock.curator.CuratorLockReleaser;
+import io.github.archtiger.nut.lock.redisson.RedissonKeyFormatter;
+import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
+import io.github.archtiger.nut.lock.redisson.RedissonLockReleaser;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.curator.framework.CuratorFramework;
 import org.aspectj.lang.annotation.Aspect;
@@ -33,8 +38,8 @@ import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
 @EnableConfigurationProperties(NutLockProperties.class)
 public class NutLockAutoConfiguration {
 
-    private static final String REDISSON_ACQUIRER_CLASS = "io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer";
-    private static final String CURATOR_ACQUIRER_CLASS = "io.github.archtiger.nut.lock.curator.CuratorLockAcquirer";
+    private static final String REDISSON_EXECUTOR_CLASS = "io.github.archtiger.nut.lock.redisson.RedissonLockExecutor";
+    private static final String CURATOR_EXECUTOR_CLASS = "io.github.archtiger.nut.lock.curator.CuratorLockExecutor";
 
     /**
      * 校验 backend 取值与后端模块是否就绪，缺失时快速失败并给出模块名。
@@ -42,8 +47,8 @@ public class NutLockAutoConfiguration {
     public NutLockAutoConfiguration(NutLockProperties properties) {
         String backend = properties.getBackend();
         switch (backend == null ? "" : backend) {
-            case BACKEND_REDIS -> requireModule(backend, REDISSON_ACQUIRER_CLASS, "lock-redisson");
-            case BACKEND_ZOOKEEPER -> requireModule(backend, CURATOR_ACQUIRER_CLASS, "lock-curator");
+            case BACKEND_REDIS -> requireModule(backend, REDISSON_EXECUTOR_CLASS, "lock-redisson");
+            case BACKEND_ZOOKEEPER -> requireModule(backend, CURATOR_EXECUTOR_CLASS, "lock-curator");
             case BACKEND_MEMORY -> {
             }
             default ->
@@ -74,7 +79,7 @@ public class NutLockAutoConfiguration {
     }
 
     /**
-     * 自动注册容器内所有 {@link io.github.archtiger.nut.lock.core.spec.LockDefinition} Bean 到锁定义缓存。
+     * 自动注册容器内所有 {@link io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition} Bean 到锁定义缓存。
      */
     @Bean
     LockDefinitionRegistrar lockDefinitionRegistrar() {
@@ -82,11 +87,11 @@ public class NutLockAutoConfiguration {
     }
 
     /**
-     * 编程式加锁的 Bean 形态：绑定当前后端 LockAcquirer，业务侧直接注入使用。
+     * 编程式加锁的 Bean 形态：绑定当前后端三层组件，业务侧直接注入使用。
      */
     @Bean
-    NutLockOperations nutLockOperations(LockAcquirer acquirer) {
-        return new NutLockOperations(acquirer);
+    NutLockOperations nutLockOperations(LockLayers layers) {
+        return new NutLockOperations(layers);
     }
 
     /**
@@ -96,13 +101,14 @@ public class NutLockAutoConfiguration {
      * @since 2026/12/28
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass({RedissonLockAcquirer.class, RedissonClient.class})
+    @ConditionalOnClass({RedissonLockExecutor.class, RedissonClient.class})
     @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "redis")
     static class RedisConfiguration {
 
         @Bean
-        LockAcquirer redisLockAcquirer(ApplicationContext context) {
-            return new RedissonLockAcquirer(requireClientBean(context, RedissonClient.class, BACKEND_REDIS));
+        LockLayers redisLockLayers(ApplicationContext context) {
+            RedissonClient client = requireClientBean(context, RedissonClient.class, BACKEND_REDIS);
+            return new LockLayers(new RedissonKeyFormatter(), new RedissonLockExecutor(client), new RedissonLockReleaser());
         }
     }
 
@@ -113,30 +119,32 @@ public class NutLockAutoConfiguration {
      * @since 2026/12/28
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass({CuratorLockAcquirer.class, CuratorFramework.class})
+    @ConditionalOnClass({CuratorLockExecutor.class, CuratorFramework.class})
     @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "zookeeper")
     static class CuratorConfiguration {
 
         @Bean
-        LockAcquirer curatorLockAcquirer(ApplicationContext context) {
-            return new CuratorLockAcquirer(requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER));
+        LockLayers curatorLockLayers(ApplicationContext context) {
+            CuratorFramework client = requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER);
+            return new LockLayers(new CuratorKeyFormatter(), new CuratorLockExecutor(client), new CuratorLockReleaser());
         }
     }
 
     /**
-     * 内存后端条件装配：backend=memory 时提供进程内锁获取器。
+     * 内存后端条件装配：backend=memory 时提供进程内三层组件。
      *
      * @author LiXin
      * @since 2026/12/28
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(InMemoryLockAcquirer.class)
+    @ConditionalOnClass(InMemoryLockExecutor.class)
     @ConditionalOnProperty(prefix = "plant-zen.nut.lock", name = "backend", havingValue = "memory", matchIfMissing = true)
     static class MemoryConfiguration {
 
         @Bean
-        LockAcquirer memoryLockAcquirer() {
-            return new InMemoryLockAcquirer();
+        LockLayers memoryLockLayers() {
+            InMemoryLockExecutor executor = new InMemoryLockExecutor();
+            return new LockLayers(new InMemoryKeyFormatter(), executor, new InMemoryLockReleaser());
         }
     }
 
@@ -151,8 +159,8 @@ public class NutLockAutoConfiguration {
     static class AopConfiguration {
 
         @Bean
-        NutLockAspect nutLockAspect(LockAcquirer acquirer, NutLockProperties properties) {
-            return new NutLockAspect(acquirer, properties);
+        NutLockAspect nutLockAspect(LockLayers layers, NutLockProperties properties) {
+            return new NutLockAspect(layers, properties);
         }
     }
 }

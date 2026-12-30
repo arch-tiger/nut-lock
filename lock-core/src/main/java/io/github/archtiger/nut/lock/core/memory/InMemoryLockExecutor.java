@@ -2,11 +2,9 @@ package io.github.archtiger.nut.lock.core.memory;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
-import io.github.archtiger.nut.lock.core.model.LockIdentity;
-import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.model.LockRequest;
-import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
+import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
+import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,12 +17,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * 进程内默认锁获取 SPI：按压缩 key 维护 ReentrantLock 租期，到期换新锁实现自动失效与不误删。
+ * 进程内锁执行层：按压缩 key 维护 ReentrantLock 租期，到期换新锁实现自动失效与不误删。
  *
  * @author LiXin
  * @since 2026/12/28
  */
-public class InMemoryLockAcquirer implements LockAcquirer {
+public class InMemoryLockExecutor implements LockExecutor {
 
     private static final long POLL_NANOS = LockConstant.TIME_UNIT.toNanos(10);
     private static final AtomicLong SEQUENCE = new AtomicLong();
@@ -36,23 +34,20 @@ public class InMemoryLockAcquirer implements LockAcquirer {
     private final ConcurrentSkipListSet<Lease> expirations = new ConcurrentSkipListSet<>(BY_EXPIRY);
 
     @Override
-    public DistributedLock acquire(LockRequest request) {
+    public LockHandle execute(List<LockInfo> infos) {
+        if (infos == null || infos.isEmpty()) {
+            throw new IllegalArgumentException("LockExecutor requires at least one lock info");
+        }
         purgeExpired();
-        List<String> keys = request.identities().stream().map(this::toCompressedKey).toList();
-        LockProperties properties = request.properties();
-        long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(properties));
-        long leaseNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.expire(properties));
-        String identity = describe(request);
+        List<String> keys = infos.stream().map(LockInfo::key).toList();
+        long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(infos.get(0).timeout()));
+        long leaseNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.expire(infos.get(0).expire()));
+        String identity = describe(infos);
         List<Lease> held = acquireBlocking(keys, waitNanos, leaseNanos);
         if (held == null) {
             throw new IllegalStateException("Lock acquire timed out: " + identity);
         }
-        return new InMemoryDistributedLock(this, held, identity);
-    }
-
-    @Override
-    public String toCompressedKey(LockIdentity identity) {
-        return identity.namespace() + ":" + identity.compressedParts();
+        return new InMemoryLockHandle(this, held, identity);
     }
 
     /**

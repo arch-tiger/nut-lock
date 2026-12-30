@@ -1,6 +1,6 @@
 package io.github.archtiger.nut.lock.starter;
 
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import org.jspecify.annotations.NonNull;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.SmartInitializingSingleton;

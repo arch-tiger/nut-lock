@@ -1,14 +1,17 @@
 package io.github.archtiger.nut.lock.core;
 
+import io.github.archtiger.nut.lock.core.annotation.LockItem;
+import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
+import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.model.LockRequest;
-import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
-import io.github.archtiger.nut.lock.core.spec.LockSpec;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
+import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockKeyFormatter;
+import io.github.archtiger.nut.lock.core.spec.release.LockReleaser;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -29,32 +32,29 @@ class NutLockMethodResolverTest {
 
     private static final LockProperties DEFAULTS = new LockProperties(3_000L, 0);
 
-    private final List<LockRequest> requests = new ArrayList<>();
+    private final List<List<LockInfo>> requests = new ArrayList<>();
 
-    private final LockAcquirer acquirer = new LockAcquirer() {
+    private final LockKeyFormatter formatter = identity ->
+            identity.namespace() + ":" + String.join("-", identity.parts());
+
+    private final LockExecutor executor = infos -> {
+        requests.add(infos);
+        return new LockHandle() {
+            @Override
+            public String identity() {
+                return infos.get(0).key();
+            }
+        };
+    };
+
+    private final LockReleaser releaser = new LockReleaser() {
         @Override
-        public DistributedLock acquire(LockRequest request) {
-            requests.add(request);
-            return new DistributedLock() {
-                @Override
-                public void unlock() {
-                }
-
-                @Override
-                public String identity() {
-                    return describe(request);
-                }
-
-                @Override
-                public boolean isHeldByCurrentThread() {
-                    return true;
-                }
-            };
+        public void release(LockHandle handle) {
         }
 
         @Override
-        public String toCompressedKey(LockIdentity identity) {
-            return identity.namespace() + ":" + String.join("-", identity.parts());
+        public boolean isHeldByCurrentThread(LockHandle handle) {
+            return true;
         }
     };
 
@@ -67,16 +67,16 @@ class NutLockMethodResolverTest {
     @Test
     void 单锁解析产出对应锁身份() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).identities()).containsExactly(new LockIdentity("order", List.of("o1")));
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).stream().map(LockInfo::identity).toList()).containsExactly(new LockIdentity("order", List.of("o1")));
     }
 
     @Test
     void 联锁按声明顺序收集锁身份() throws NoSuchMethodException {
         Method method = method("multi", String.class, String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "s1"})
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1", "s1"})
                 .run(() -> "o1:s1");
-        assertThat(requests.get(0).identities()).containsExactly(
+        assertThat(requests.get(0).stream().map(LockInfo::identity).toList()).containsExactly(
                 new LockIdentity("order", List.of("o1")),
                 new LockIdentity("sku", List.of("s1")));
     }
@@ -84,23 +84,23 @@ class NutLockMethodResolverTest {
     @Test
     void 注解时长覆盖全局默认值() throws NoSuchMethodException {
         Method method = method("customProperties", String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).properties())
-                .isEqualTo(new LockProperties(500, 1000));
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).get(0).timeout()).isEqualTo(500);
+        assertThat(requests.get(0).get(0).expire()).isEqualTo(1000);
     }
 
     @Test
     void 缺省时长取全局默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).properties())
-                .isEqualTo(new LockProperties(DEFAULTS.timeout(), LockConstant.DEFAULT_EXPIRE));
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).get(0).timeout()).isEqualTo(DEFAULTS.timeout());
+        assertThat(requests.get(0).get(0).expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 返回构建器支持无返回值执行() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).runWithoutResult(() -> {
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).runWithoutResult(() -> {
         });
         assertThat(requests).hasSize(1);
     }
@@ -108,7 +108,7 @@ class NutLockMethodResolverTest {
     @Test
     void 锁定义未注册时报错() throws NoSuchMethodException {
         Method method = method("unregistered", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not registered");
     }
@@ -116,7 +116,7 @@ class NutLockMethodResolverTest {
     @Test
     void 方法未标注NutLock时报错() throws NoSuchMethodException {
         Method method = method("plain", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("@NutLock is missing");
     }
@@ -124,7 +124,7 @@ class NutLockMethodResolverTest {
     @Test
     void 锁项数组为空时报错() throws NoSuchMethodException {
         Method method = method("emptyItems", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("at least one");
     }
@@ -132,7 +132,7 @@ class NutLockMethodResolverTest {
     @Test
     void paramName不存在时报错() throws NoSuchMethodException {
         Method method = method("missingParam", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Cannot find parameter 'missing'");
     }
@@ -140,7 +140,7 @@ class NutLockMethodResolverTest {
     @Test
     void args长度与方法形参数不一致时报错() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "o2"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1", "o2"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("args length must match");
     }
@@ -148,7 +148,7 @@ class NutLockMethodResolverTest {
     @Test
     void 锁参数为null时报错() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{null}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{null}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Lock param must not be null");
     }
@@ -156,38 +156,38 @@ class NutLockMethodResolverTest {
     @Test
     void timeout为负数时使用全局默认超时() throws NoSuchMethodException {
         Method method = method("negativeTimeout", String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).get(0).timeout()).isEqualTo(DEFAULTS.timeout());
     }
 
     @Test
     void expire为负数时使用全局默认过期() throws NoSuchMethodException {
         Method method = method("negativeExpire", String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).properties().expire())
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
+        assertThat(requests.get(0).get(0).expire())
                 .isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 默认属性为非正数时使用默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
-        NutLockMethodResolver.resolve(acquirer, new LockProperties(0, -1), method, new Object[]{"o1"})
+        NutLockMethodResolver.resolve(formatter, executor, releaser,new LockProperties(0, -1), method, new Object[]{"o1"})
                 .run(() -> "o1");
-        assertThat(requests.get(0).properties())
-                .isEqualTo(new LockProperties(LockConstant.DEFAULT_TIMEOUT, LockConstant.DEFAULT_EXPIRE));
+        assertThat(requests.get(0).get(0).timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
+        assertThat(requests.get(0).get(0).expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 索引形式paramName取对应实参() throws NoSuchMethodException {
         Method method = method("byIndex", String.class, String.class);
-        NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"cmd", "o1"}).run(() -> "o1");
-        assertThat(requests.get(0).identities()).containsExactly(new LockIdentity("order", List.of("o1")));
+        NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"cmd", "o1"}).run(() -> "o1");
+        assertThat(requests.get(0).stream().map(LockInfo::identity).toList()).containsExactly(new LockIdentity("order", List.of("o1")));
     }
 
     @Test
     void 索引越界时报错() throws NoSuchMethodException {
         Method method = method("indexOutOfBounds", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("out of bounds");
     }
@@ -195,7 +195,7 @@ class NutLockMethodResolverTest {
     @Test
     void paramName格式非法时报错() throws NoSuchMethodException {
         Method method = method("badFormat", String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("valid Java identifier");
     }
@@ -203,7 +203,7 @@ class NutLockMethodResolverTest {
     @Test
     void 定位模式混用时抛错() throws NoSuchMethodException {
         Method method = method("mixedMode", String.class, String.class);
-        assertThatThrownBy(() -> NutLockMethodResolver.resolve(acquirer, DEFAULTS, method, new Object[]{"o1", "s1"}))
+        assertThatThrownBy(() -> NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1", "s1"}))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("mixed");
     }

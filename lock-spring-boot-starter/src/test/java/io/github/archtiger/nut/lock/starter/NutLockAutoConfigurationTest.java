@@ -1,12 +1,12 @@
 package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
-import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
-import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
-import io.github.archtiger.nut.lock.core.spec.LockSpec;
-import io.github.archtiger.nut.lock.curator.CuratorLockAcquirer;
-import io.github.archtiger.nut.lock.redisson.RedissonLockAcquirer;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
+import io.github.archtiger.nut.lock.core.spec.acquire.KeyCalculator;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
+import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
+import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
 import org.apache.curator.framework.CuratorFramework;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
@@ -35,7 +35,7 @@ class NutLockAutoConfigurationTest {
     void 选择redis但缺少lockRedisson模块时启动失败并提示依赖() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
-                .withClassLoader(new FilteredClassLoader(RedissonLockAcquirer.class))
+                .withClassLoader(new FilteredClassLoader(RedissonLockExecutor.class))
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("lock-redisson"));
@@ -45,7 +45,7 @@ class NutLockAutoConfigurationTest {
     void 选择zookeeper但缺少lockCurator模块时启动失败并提示依赖() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
-                .withClassLoader(new FilteredClassLoader(CuratorLockAcquirer.class))
+                .withClassLoader(new FilteredClassLoader(CuratorLockExecutor.class))
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("lock-curator"));
@@ -70,11 +70,12 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择redis且依赖齐备时注册RedissonLockAcquirer() {
+    void 选择redis且依赖齐备时注册Redisson三层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
-                .run(context -> assertThat(context).hasSingleBean(RedissonLockAcquirer.class));
+                .run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                        .isInstanceOf(RedissonLockExecutor.class));
     }
 
     @Test
@@ -82,27 +83,30 @@ class NutLockAutoConfigurationTest {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
-                .run(context -> assertThat(context).doesNotHaveBean(InMemoryLockAcquirer.class));
+                .run(context -> assertThat(context).doesNotHaveBean(InMemoryLockExecutor.class));
     }
 
     @Test
-    void 选择zookeeper且依赖齐备时注册CuratorLockAcquirer() {
+    void 选择zookeeper且依赖齐备时注册Curator三层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .withBean(CuratorFramework.class, () -> stub(CuratorFramework.class))
-                .run(context -> assertThat(context).hasSingleBean(CuratorLockAcquirer.class));
+                .run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                        .isInstanceOf(CuratorLockExecutor.class));
     }
 
     @Test
     void 未配置backend时默认装配内存锁() {
-        contextRunner.run(context -> assertThat(context).hasSingleBean(InMemoryLockAcquirer.class));
+        contextRunner.run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                .isInstanceOf(InMemoryLockExecutor.class));
     }
 
     @Test
-    void 选择memory时注册InMemoryLockAcquirer() {
+    void 选择memory时注册内存三层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
-                .run(context -> assertThat(context).hasSingleBean(InMemoryLockAcquirer.class));
+                .run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                        .isInstanceOf(InMemoryLockExecutor.class));
     }
 
     @Test
@@ -167,15 +171,15 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void memory后端注册NutLockOperations并绑定对应Acquirer() throws Exception {
+    void memory后端注册NutLockOperations并绑定三层组件() throws Exception {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .run(context -> {
                     assertThat(context).hasSingleBean(NutLockOperations.class);
                     NutLockOperations operations = context.getBean(NutLockOperations.class);
-                    java.lang.reflect.Field field = NutLockOperations.class.getDeclaredField("acquirer");
+                    java.lang.reflect.Field field = NutLockOperations.class.getDeclaredField("layers");
                     field.setAccessible(true);
-                    assertThat(field.get(operations)).isSameAs(context.getBean(InMemoryLockAcquirer.class));
+                    assertThat(field.get(operations)).isSameAs(context.getBean(LockLayers.class));
                 });
     }
 

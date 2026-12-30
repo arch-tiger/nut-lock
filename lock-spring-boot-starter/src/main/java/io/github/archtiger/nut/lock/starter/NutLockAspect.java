@@ -3,7 +3,6 @@ package io.github.archtiger.nut.lock.starter;
 import io.github.archtiger.nut.lock.core.NutLockMethodResolver;
 import io.github.archtiger.nut.lock.core.NutLockTemplate;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -24,24 +23,25 @@ import java.lang.reflect.Method;
 @Order(Ordered.LOWEST_PRECEDENCE - 1)
 public class NutLockAspect {
 
-    private final LockAcquirer acquirer;
+    private final LockLayers layers;
     private final NutLockProperties properties;
 
-    public NutLockAspect(LockAcquirer acquirer, NutLockProperties properties) {
-        this.acquirer = acquirer;
+    public NutLockAspect(LockLayers layers, NutLockProperties properties) {
+        this.layers = layers;
         this.properties = properties;
     }
 
     /**
      * 加锁执行目标方法：业务异常原样传播，finally 释放锁后再向外抛出。
      */
-    @Around("@annotation(io.github.archtiger.nut.lock.core.NutLock)")
+    @Around("@annotation(io.github.archtiger.nut.lock.core.annotation.NutLock)")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
         final Method method = AopUtils.getMostSpecificMethod(
                 ((MethodSignature) joinPoint.getSignature()).getMethod(),
                 AopUtils.getTargetClass(joinPoint.getTarget()));
         final LockProperties defaults = new LockProperties(properties.getTimeout(), properties.getExpire());
-        final NutLockTemplate.Builder builder = NutLockMethodResolver.resolve(acquirer, defaults, method, joinPoint.getArgs());
+        final NutLockTemplate.Builder builder = NutLockMethodResolver.resolve(
+                layers.formatter(), layers.executor(), layers.releaser(), defaults, method, joinPoint.getArgs());
         return builder.run(() -> {
             try {
                 return joinPoint.proceed();

@@ -23,6 +23,5 @@ public class NutLockProperties {
     private String backend = BACKEND_MEMORY;
     private long timeout = LockConstant.DEFAULT_TIMEOUT;
     private long expire = LockConstant.DEFAULT_EXPIRE;
-    private boolean fencingEnabled = false;
 
 }

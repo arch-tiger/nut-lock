@@ -2,22 +2,22 @@
 
 ## 一、测试对象与范围
 
-`NutLockAspect` 对 Spring 容器内 `@NutLock` 方法的自动拦截：锁请求组装、全局默认时长、异常传播、切面优先于事务通知执行，以及 JDK 接口代理下的实现类方法注解；不涉及后端模块差异。
+`NutLockAspect` 对 Spring 容器内 `@NutLock` 方法的自动拦截：单锁信息组装、全局默认时长、异常传播、切面优先于事务通知执行，以及 JDK 接口代理下的实现类方法注解；不涉及后端模块差异。
 
 ## 二、用例清单
 
 | 编号 | 场景 | 前置条件 / 输入 | 预期结果 | 对应测试方法 |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | 单锁拦截 | 调用 `TargetService.single("o1")` | 捕获一个 `LockRequest`，`identities()` 为 `order:o1` | 单锁方法被自动拦截并组装锁请求 |
-| 2 | 联锁顺序 | 调用 `TargetService.multi("o1", "s1")` | `identities()` 按声明顺序包含 `order:o1`、`stock:s1` | 联锁按声明顺序拦截 |
-| 3 | 全局默认时长 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `single` | `properties()` 为 `1000` / `5000` | 切面使用全局默认时长 |
-| 4 | 注解时长覆盖 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `customProperties` | `properties()` 为 `200` / `600` | 注解时长覆盖全局默认时长 |
+| 1 | 单锁拦截 | 调用 `TargetService.single("o1")` | 捕获一个 `List<LockInfo>`，`LockInfo.identity()` 为 `order/[o1]` | 单锁方法被自动拦截并组装单锁信息 |
+| 2 | 联锁顺序 | 调用 `TargetService.multi("o1", "s1")` | `LockInfo.identity()` 按声明顺序包含 `order/[o1]`、`stock/[s1]` | 联锁按声明顺序拦截 |
+| 3 | 全局默认时长 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `single` | `LockInfo` 的 `timeout()` / `expire()` 为 `1000` / `5000` | 切面使用全局默认时长 |
+| 4 | 注解时长覆盖 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `customProperties` | `LockInfo` 的 `timeout()` / `expire()` 为 `200` / `600` | 注解时长覆盖全局默认时长 |
 | 5 | 受检异常传播 | 调用声明抛 `IOException` 的注解方法 | `IOException` 原样抛出，锁已释放 | 业务受检异常原样传播并释放锁 |
 | 6 | 解析期异常 | 调用使用未注册 `LockDefinition` 的注解方法 | 抛 `IllegalStateException` 提示未注册，业务方法未执行 | 锁定义未注册时业务方法不执行 |
 | 7 | 锁在事务外 | 注册默认优先级通知模拟 `@Transactional`，调用 `withTx` | 事务通知执行时另一线程无法获取同一把锁 | 切面优先于事务通知执行 |
-| 8 | 接口代理 | `spring.aop.proxy-target-class=false`，注解声明在实现类方法上 | 通过接口调用仍被拦截并产出锁请求 | JDK接口代理下实现类方法注解生效 |
+| 8 | 接口代理 | `spring.aop.proxy-target-class=false`，注解声明在实现类方法上 | 通过接口调用仍被拦截并产出单锁信息 | JDK接口代理下实现类方法注解生效 |
 
 ## 三、测试边界
 
-- `ApplicationContextRunner` 启动 `AopAutoConfiguration` 与 `NutLockAutoConfiguration` 最小上下文；以 `InMemoryLockAcquirer` 子类替换同名 Bean 捕获 `LockRequest`，不 mock 内部协作对象。
+- `ApplicationContextRunner` 启动 `AopAutoConfiguration` 与 `NutLockAutoConfiguration` 最小上下文；以 `CapturingExecutor`（`InMemoryLockExecutor` 子类）与对应 `LockLayers` 作为 `@Primary` Bean 捕获 `List<LockInfo>`，不 mock 内部协作对象。
 - 断言统一使用 AssertJ `assertThat` / `assertThatThrownBy`，每个测试方法只断言一个行为点；执行方式：`mvn test`。

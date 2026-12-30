@@ -1,8 +1,7 @@
 package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.NutLockTemplate;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 
 import java.util.Objects;
 
@@ -16,10 +15,10 @@ import java.util.Objects;
  */
 public class NutLockOperations {
 
-    private final LockAcquirer acquirer;
+    private final LockLayers layers;
 
-    public NutLockOperations(LockAcquirer acquirer) {
-        this.acquirer = Objects.requireNonNull(acquirer, "acquirer must not be null");
+    public NutLockOperations(LockLayers layers) {
+        this.layers = Objects.requireNonNull(layers, "layers must not be null");
     }
 
     /**
@@ -31,6 +30,6 @@ public class NutLockOperations {
      * @return 属性步骤，可继续定义锁或设置属性
      */
     public <T> NutLockTemplate.PropertiesStep define(LockDefinition<T> definition, T param) {
-        return NutLockTemplate.with(acquirer).define(definition, param);
+        return NutLockTemplate.with(layers.formatter(), layers.executor(), layers.releaser()).define(definition, param);
     }
 }

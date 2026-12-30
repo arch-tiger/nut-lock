@@ -1,6 +1,6 @@
-package io.github.archtiger.nut.lock.core;
+package io.github.archtiger.nut.lock.core.annotation;
 
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 
 import java.lang.annotation.*;
 

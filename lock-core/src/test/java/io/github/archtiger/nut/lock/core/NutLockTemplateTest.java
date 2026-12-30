@@ -1,13 +1,16 @@
 package io.github.archtiger.nut.lock.core;
 
-import io.github.archtiger.nut.lock.core.memory.InMemoryLockAcquirer;
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
+import io.github.archtiger.nut.lock.core.memory.InMemoryLockReleaser;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
+import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.model.LockRequest;
-import io.github.archtiger.nut.lock.core.spec.DistributedLock;
-import io.github.archtiger.nut.lock.core.spec.KeyCalculator;
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
-import io.github.archtiger.nut.lock.core.spec.LockSpec;
+import io.github.archtiger.nut.lock.core.spec.acquire.KeyCalculator;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * NutLockTemplate 使用内存锁执行加锁、业务与释放的测试。
+ * NutLockTemplate 串接获取、执行、释放三层的测试。
  *
  * @author LiXin
  * @since 2026/12/29
@@ -30,8 +33,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NutLockTemplateTest {
 
     private static final LockProperties PROPERTIES = new LockProperties(2_000L, 0);
+    private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
+    private static final InMemoryLockReleaser RELEASER = new InMemoryLockReleaser();
 
-    private final CapturingInMemoryLockAcquirer acquirer = new CapturingInMemoryLockAcquirer();
+    private final CapturingInMemoryLockExecutor executor = new CapturingInMemoryLockExecutor();
 
     @BeforeAll
     static void registerDefinitions() {
@@ -41,7 +46,7 @@ class NutLockTemplateTest {
 
     @Test
     void run执行业务逻辑并返回结果() {
-        String result = NutLockTemplate.with(acquirer).define(new OrderLock(), "o1")
+        String result = NutLockTemplate.with(FORMATTER, executor, RELEASER).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).run(() -> "done:o1");
         assertThat(result).isEqualTo("done:o1");
     }
@@ -49,43 +54,45 @@ class NutLockTemplateTest {
     @Test
     void runWithoutResult执行业务逻辑() {
         AtomicBoolean executed = new AtomicBoolean();
-        NutLockTemplate.with(acquirer).define(new OrderLock(), "o1")
+        NutLockTemplate.with(FORMATTER, executor, RELEASER).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).runWithoutResult(() -> executed.set(true));
         assertThat(executed).isTrue();
     }
 
     @Test
     void 执行结束后释放锁() throws Exception {
-        NutLockTemplate.with(acquirer).define(new OrderLock(), "o1")
+        NutLockTemplate.with(FORMATTER, executor, RELEASER).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
-        assertThat(tryAcquireAsync(acquirer, "o1").get(2, TimeUnit.SECONDS)).isTrue();
+        assertThat(tryAcquireAsync(executor, "o1").get(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
-    void 多个define按声明顺序组装联锁请求() {
-        NutLockTemplate.with(acquirer)
+    void 多个define按声明顺序组装单锁信息() {
+        NutLockTemplate.with(FORMATTER, executor, RELEASER)
                 .define(new OrderLock(), "o1")
                 .define(new StockLock(), "s1")
                 .properties(PROPERTIES)
                 .runWithoutResult(() -> {
                 });
-        assertThat(acquirer.requests.get(0).identities()).containsExactly(
+        assertThat(executor.infos.get(0).stream().map(LockInfo::identity)).containsExactly(
                 new LockIdentity("order", List.of("o1")),
                 new LockIdentity("stock", List.of("s1")));
     }
 
     @Test
-    void properties透传到加锁请求() {
-        NutLockTemplate.with(acquirer).define(new OrderLock(), "o1")
+    void properties透传到单锁信息() {
+        NutLockTemplate.with(FORMATTER, executor, RELEASER).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
-        assertThat(acquirer.requests.get(0).properties()).isEqualTo(PROPERTIES);
+        LockInfo info = executor.infos.get(0).get(0);
+        assertThat(info.timeout()).isEqualTo(PROPERTIES.timeout());
+        assertThat(info.expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
     void 业务逻辑抛异常时向外传播() {
-        assertThatThrownBy(() -> NutLockTemplate.with(acquirer).define(new OrderLock(), "o1")
+        assertThatThrownBy(() -> NutLockTemplate.with(FORMATTER, executor, RELEASER).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).run(() -> {
                     throw new IllegalArgumentException("business failed");
                 }))
@@ -95,24 +102,22 @@ class NutLockTemplateTest {
 
     @Test
     void 业务逻辑抛异常时仍释放锁() throws Exception {
-        assertThatThrownBy(() -> NutLockTemplate.with(acquirer).define(new OrderLock(), "o1")
+        assertThatThrownBy(() -> NutLockTemplate.with(FORMATTER, executor, RELEASER).define(new OrderLock(), "o1")
                 .properties(PROPERTIES).runWithoutResult(() -> {
                     throw new IllegalArgumentException("business failed");
                 }))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(tryAcquireAsync(acquirer, "o1").get(2, TimeUnit.SECONDS)).isTrue();
+        assertThat(tryAcquireAsync(executor, "o1").get(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
     void 加锁超时时业务逻辑不执行() throws Exception {
-        InMemoryLockAcquirer holder = new InMemoryLockAcquirer();
+        InMemoryLockExecutor holder = new InMemoryLockExecutor();
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CompletableFuture<Boolean> holding = CompletableFuture.supplyAsync(() -> {
-            LockRequest request = new LockRequest(
-                    List.of(new LockIdentity("order", List.of("o1"))),
-                    new LockProperties(1_000L, 0));
-            DistributedLock lock = holder.acquire(request);
+            LockInfo info = lockInfo("o1", 1_000L, 0);
+            LockHandle handle = holder.execute(List.of(info));
             try {
                 held.countDown();
                 try {
@@ -123,12 +128,12 @@ class NutLockTemplateTest {
                 }
                 return true;
             } finally {
-                lock.unlock();
+                RELEASER.release(handle);
             }
         });
         assertThat(held.await(1, TimeUnit.SECONDS)).isTrue();
         AtomicBoolean executed = new AtomicBoolean();
-        assertThatThrownBy(() -> NutLockTemplate.with(holder).define(new OrderLock(), "o1")
+        assertThatThrownBy(() -> NutLockTemplate.with(FORMATTER, holder, RELEASER).define(new OrderLock(), "o1")
                 .properties(new LockProperties(30, 0))
                 .run(() -> {
                     executed.set(true);
@@ -141,27 +146,29 @@ class NutLockTemplateTest {
         assertThat(holding.get(2, TimeUnit.SECONDS)).isTrue();
     }
 
-    private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockAcquirer acquirer, String key) {
+    private static LockInfo lockInfo(String key, long timeout, long expire) {
+        return new LockInfo(new LockIdentity("order", List.of(key)),
+                FORMATTER.format(new LockIdentity("order", List.of(key))), timeout, expire);
+    }
+
+    private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockExecutor executor, String key) {
         return CompletableFuture.supplyAsync(() -> {
-            LockRequest request = new LockRequest(
-                    List.of(new LockIdentity("order", List.of(key))),
-                    new LockProperties(0, 0));
-            DistributedLock lock = acquirer.acquire(request);
+            LockHandle handle = executor.execute(List.of(lockInfo(key, 0, 0)));
             try {
                 return true;
             } finally {
-                lock.unlock();
+                RELEASER.release(handle);
             }
         });
     }
 
-    private static final class CapturingInMemoryLockAcquirer extends InMemoryLockAcquirer {
-        private final List<LockRequest> requests = new ArrayList<>();
+    private static final class CapturingInMemoryLockExecutor extends InMemoryLockExecutor {
+        private final List<List<LockInfo>> infos = new ArrayList<>();
 
         @Override
-        public DistributedLock acquire(LockRequest request) {
-            requests.add(request);
-            return super.acquire(request);
+        public LockHandle execute(List<LockInfo> infos) {
+            this.infos.add(infos);
+            return super.execute(infos);
         }
     }
 

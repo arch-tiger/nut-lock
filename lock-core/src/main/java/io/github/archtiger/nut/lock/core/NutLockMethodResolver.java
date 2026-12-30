@@ -1,10 +1,14 @@
 package io.github.archtiger.nut.lock.core;
 
+import io.github.archtiger.nut.lock.core.annotation.LockItem;
+import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.internal.utils.MethodParamUtil;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.spec.LockAcquirer;
-import io.github.archtiger.nut.lock.core.spec.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockKeyFormatter;
+import io.github.archtiger.nut.lock.core.spec.release.LockReleaser;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -28,15 +32,20 @@ public final class NutLockMethodResolver {
     /**
      * 按方法入参解析 {@link NutLock} / {@link LockItem}，校验注解声明并组装加锁构建器。
      *
-     * @param acquirer 后端获取锁 SPI
-     * @param defaults 全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
-     * @param method   声明 {@link NutLock} 的方法
-     * @param args     方法实参，与形参顺序一致
+     * @param formatter 获取层 key 格式化器
+     * @param executor  执行层 SPI
+     * @param releaser  释放层 SPI
+     * @param defaults  全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
+     * @param method    声明 {@link NutLock} 的方法
+     * @param args      方法实参，与形参顺序一致
      * @return 已收集锁定义、锁参数与属性的构建器，由调用方调用其 run / runWithoutResult 执行
      */
-    public static NutLockTemplate.Builder resolve(LockAcquirer acquirer, LockProperties defaults,
+    public static NutLockTemplate.Builder resolve(LockKeyFormatter formatter, LockExecutor executor,
+                                                  LockReleaser releaser, LockProperties defaults,
                                                   Method method, Object[] args) {
-        Objects.requireNonNull(acquirer, "acquirer must not be null");
+        Objects.requireNonNull(formatter, "formatter must not be null");
+        Objects.requireNonNull(executor, "executor must not be null");
+        Objects.requireNonNull(releaser, "releaser must not be null");
         Objects.requireNonNull(defaults, "defaults must not be null");
         Objects.requireNonNull(method, "method must not be null");
         Objects.requireNonNull(args, "args must not be null");
@@ -54,7 +63,7 @@ public final class NutLockMethodResolver {
         }
         List<Object> params = MethodParamUtil.resolveAll(
                 Arrays.stream(items).map(LockItem::paramName).toList(), method, args);
-        NutLockTemplate.PropertiesStep step = addItem(NutLockTemplate.with(acquirer), items[0], params.get(0));
+        NutLockTemplate.PropertiesStep step = addItem(NutLockTemplate.with(formatter, executor, releaser), items[0], params.get(0));
         for (int i = 1; i < items.length; i++) {
             step = addItem(step, items[i], params.get(i));
         }

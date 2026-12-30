@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.core.spec;
+package io.github.archtiger.nut.lock.core.spec.acquire;
 
 import java.util.List;
 
