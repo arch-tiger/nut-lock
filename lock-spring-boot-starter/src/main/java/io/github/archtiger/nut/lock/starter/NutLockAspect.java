@@ -2,7 +2,10 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.NutLockMethodResolver;
 import io.github.archtiger.nut.lock.core.NutLockTemplate;
+import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
+import io.github.archtiger.nut.lock.core.model.LockPlan;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -14,7 +17,7 @@ import org.springframework.core.annotation.Order;
 import java.lang.reflect.Method;
 
 /**
- * 拦截容器内 {@code @NutLock} 方法，经 NutLockMethodResolver 组装后由 NutLockTemplate 加锁执行。
+ * 拦截容器内 {@code @NutLock} 方法，经 NutLockMethodResolver 解析后自行组装 NutLockTemplate 加锁执行。
  *
  * @author LiXin
  * @since 2026/12/29
@@ -39,16 +42,32 @@ public class NutLockAspect {
         final Method method = AopUtils.getMostSpecificMethod(
                 ((MethodSignature) joinPoint.getSignature()).getMethod(),
                 AopUtils.getTargetClass(joinPoint.getTarget()));
-        final LockProperties defaults = new LockProperties(properties.getTimeout(), properties.getExpire());
-        final NutLockTemplate.Builder builder = NutLockMethodResolver.resolve(
-                layers.formatter(), layers.executor(), layers.releaser(), defaults, method, joinPoint.getArgs());
-        return builder.run(() -> {
+        final LockProperties defaults = LockProperties.builder()
+                .timeout(properties.getTimeout())
+                .expire(properties.getExpire())
+                .build();
+        final LockPlan plan = NutLockMethodResolver.resolve(defaults, method, joinPoint.getArgs());
+        return assemble(plan).run(() -> {
             try {
                 return joinPoint.proceed();
             } catch (Throwable e) {
                 throw sneakyThrow(e);
             }
         });
+    }
+
+    /**
+     * 按锁方案自行组装模板：解析期已校验 definition 与参数类型，此处擦除泛型安全。
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private NutLockTemplate.Builder assemble(LockPlan plan) {
+        NutLockTemplate.DefineStep step = NutLockTemplate.with(layers.formatter(), layers.executor());
+        NutLockTemplate.PropertiesStep propertiesStep = null;
+        for (LockDefinitionBinding binding : plan.bindings()) {
+            propertiesStep = step.define((LockDefinition) binding.definition(), binding.param());
+            step = propertiesStep;
+        }
+        return propertiesStep.properties(plan.properties());
     }
 
     /**

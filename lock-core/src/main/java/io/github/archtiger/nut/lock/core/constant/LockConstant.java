@@ -21,12 +21,12 @@ public final class LockConstant {
     public static final TimeUnit TIME_UNIT = TimeUnit.MILLISECONDS;
 
     /**
-     * 默认获取锁超时时间（{@link #TIME_UNIT}）；解析端与执行端取到的超时时间 {@code <= 0} 时使用此默认值。
+     * 默认获取锁超时时间（{@link #TIME_UNIT}）；上层计算器取到的超时时间 {@code <= 0} 时回退为此默认值。
      */
     public static final long DEFAULT_TIMEOUT = 3_000L;
 
     /**
-     * 默认锁过期时间（{@link #TIME_UNIT}）；解析端与执行端取到的过期时间 {@code <= 0} 时使用此默认值。
+     * 默认锁过期时间（{@link #TIME_UNIT}）；上层计算器取到的过期时间 {@code <= 0} 时回退为此默认值。
      */
     public static final long DEFAULT_EXPIRE = 30_000L;
 

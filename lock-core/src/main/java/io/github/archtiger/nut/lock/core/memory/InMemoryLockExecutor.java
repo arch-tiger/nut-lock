@@ -1,10 +1,9 @@
 package io.github.archtiger.nut.lock.core.memory;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
-import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
-import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,9 +14,10 @@ import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
 /**
- * 进程内锁执行层：按压缩 key 维护 ReentrantLock 租期，到期换新锁实现自动失效与不误删。
+ * 进程内锁执行层：按压缩 key 维护 ReentrantLock 租期，产出延迟加锁的分布式锁。
  *
  * @author LiXin
  * @since 2026/12/28
@@ -34,20 +34,33 @@ public class InMemoryLockExecutor implements LockExecutor {
     private final ConcurrentSkipListSet<Lease> expirations = new ConcurrentSkipListSet<>(BY_EXPIRY);
 
     @Override
-    public LockHandle execute(List<LockInfo> infos) {
+    public DistributedLock execute(List<LockInfo> infos) {
         if (infos == null || infos.isEmpty()) {
             throw new IllegalArgumentException("LockExecutor requires at least one lock info");
         }
-        purgeExpired();
         List<String> keys = infos.stream().map(LockInfo::key).toList();
-        long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(infos.get(0).properties()));
-        long leaseNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.expire(infos.get(0).properties()));
-        String identity = describe(infos);
+        long waitNanos = LockConstant.TIME_UNIT.toNanos(infos.get(0).properties().timeout());
+        long leaseNanos = LockConstant.TIME_UNIT.toNanos(infos.get(0).properties().expire());
+        String description = infos.stream().map(LockInfo::description).collect(Collectors.joining(","));
+        return new InMemoryDistributedLock(this, keys, waitNanos, leaseNanos, description);
+    }
+
+    /**
+     * 按声明顺序获取全部租期，任一把超时则逆序回滚已获取的锁。
+     *
+     * @param keys        压缩 key 列表
+     * @param waitNanos   获取等待时长（纳秒）
+     * @param leaseNanos  固定租期（纳秒）
+     * @param description 锁描述
+     * @return 已获取的租期列表
+     */
+    List<Lease> acquire(List<String> keys, long waitNanos, long leaseNanos, String description) {
+        purgeExpired();
         List<Lease> held = acquireBlocking(keys, waitNanos, leaseNanos);
         if (held == null) {
-            throw new IllegalStateException("Lock acquire timed out: " + identity);
+            throw new IllegalStateException("Lock acquire timed out: " + description);
         }
-        return new InMemoryLockHandle(this, held, identity);
+        return held;
     }
 
     /**

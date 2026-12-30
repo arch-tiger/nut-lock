@@ -78,7 +78,8 @@ public final class OrderCreateLock implements LockDefinition<OrderLockParam> {
         return LockSpec.<OrderLockParam>builder()
                 .description("创建订单")
                 .namespace("order")
-                .partsCalculator(p -> List.of(p.user().tenantId(), p.order().orderId()));
+                .partsCalculator(p -> List.of(p.user().tenantId(), p.order().orderId()))
+                .build();
     }
 }
 ```
@@ -91,7 +92,8 @@ public final class StockDeductLock implements LockDefinition<StockLockParam> {
         return LockSpec.<StockLockParam>builder()
                 .description("库存扣减")
                 .namespace("stock")
-                .partsCalculator(p -> List.of(p.warehouse().warehouseId(), p.sku().skuId()));
+                .partsCalculator(p -> List.of(p.warehouse().warehouseId(), p.sku().skuId()))
+                .build();
     }
 }
 ```
@@ -150,12 +152,11 @@ public void payOrder(OrderLockParam param) { ...}
 非 Spring 环境显式调用：
 
 ```java
-NutLockMethodResolver.resolve(acquirer, defaults, method, args)
-        .
-
-run(() ->service.
-
-createOrder(cmd, orderLockParam));
+LockPlan plan = NutLockMethodResolver.resolve(defaults, method, args);
+NutLockTemplate.with(provider, executor)
+        .define(orderCreateLock, orderLockParam) // 按 plan.bindings() 顺序逐项 define
+        .properties(plan.properties())
+        .run(() -> service.createOrder(cmd, orderLockParam));
 ```
 
 `defaults` 为全局默认 `LockProperties`（`timeout` / `expire` 为毫秒 `long`，`<= 0` 回退全局默认时长），注解 `timeout` /
@@ -163,7 +164,7 @@ createOrder(cmd, orderLockParam));
 
 ### 5. 单锁信息计算
 
-不经托管执行、只想自行装配原生锁时，使用 `NutLockCalculator.with(formatter).define(definition, param).properties(properties).calculate()`：获取层对外开放，`formatter` 为公开的 `LockKeyFormatter` SPI（后端各提供一种实现，也可自定义）用于生成 `LockInfo.key`；只计算单锁并产出 `LockInfo`（`LockIdentity` 身份、后端实际 key、回退后的最终 `LockProperties`），纯数据，不含任何锁实现对象；`KeyPartsCalculator` 在 `calculate()` 时才执行，不创建、不获取锁，也不负责释放。`define` 只接受一个锁定义，`PropertiesStep` 不提供再次 `define`，联锁由使用者自行组合多个 `LockInfo`。
+不经托管执行、只想自行装配原生锁时，使用 `NutLockCalculator.with(formatter).define(definition, param).properties(properties).calculate()`：获取层对外开放，`formatter` 为公开的 `LockKeyFormatter` SPI（后端各提供一种实现，也可自定义）用于生成 `LockInfo.key`；只计算单锁并产出 `LockInfo`（`LockIdentity` 身份、后端实际 key、回退后的最终 `LockProperties`、`description` 描述），纯数据，不含任何锁实现对象；`KeyPartsCalculator` 在 `calculate()` 时才执行，不创建、不获取锁，也不负责释放。`define` 只接受一个锁定义，`PropertiesStep` 不提供再次 `define`，联锁由使用者自行组合多个 `LockInfo`。
 
 ### 6. 约定
 
@@ -176,7 +177,7 @@ createOrder(cmd, orderLockParam));
   至少一项。
 - `timeout` / `expire` 为 0 或负数均走全局默认。
 
-后端实现见 `lock-redisson` 与 `lock-curator`，`lock-spring-boot-starter` 按配置装配获取层、执行层与释放层三层组件。
+后端实现见 `lock-redisson` 与 `lock-curator`，`lock-spring-boot-starter` 按配置装配获取层与执行层组件。
 
 ## 核心规则
 
@@ -185,14 +186,13 @@ createOrder(cmd, orderLockParam));
   指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或纯数字形参索引（如 `1`，不依赖编译形参名）；同一方法的所有
   `paramName` 必须同为形参名或同为纯数字索引，禁止混用。
 - `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
-- `LockInfo`（`LockIdentity` + 后端 key + 最终 `LockProperties`）是获取层产出、执行层消费的最小单元；`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时回退全局默认时长。
-- 三层 SPI 解耦：获取层 `LockKeyFormatter` 对外开放可定制，经 `NutLockCalculator` 计算 `LockInfo`；执行层 `LockExecutor` 消费 `List<LockInfo>`（一项为单锁、多项为联锁，至少一项），此时才真正加锁并返回不透明的 `LockHandle`；释放层 `LockReleaser` 只负责释放 `LockHandle` 与判定持有状态。三层由 `NutLockTemplate` 编排，`run` / `runWithoutResult` 时才计算并加锁，finally 交释放层释放，加锁失败由执行层抛异常。
-- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回
-  `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()`
+- `LockInfo`（`LockIdentity` + 后端 key + 最终 `LockProperties` + `description`）是获取层产出、执行层消费的最小单元；`description` 在获取阶段一次生成，含锁规格描述、namespace、明文片段与实际 key，供异常与日志使用；`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时回退全局默认时长。
+- 获取与执行两层 SPI 加框架自有 `DistributedLock`：获取层由 `LockKeyFormatter`（后端 key 格式化 SPI，内存、Redisson、Curator 各自提供实现）与 `NutLockCalculator`（单锁纯计算入口）承担；执行层 `LockExecutor` 消费 `List<LockInfo>`（一项为单锁、多项为联锁，至少一项）组装延迟加锁的 `DistributedLock`，调用 `DistributedLock.lock()` 时才真正加锁；`DistributedLock` 提供 `lock()` / `unlock()` / `isHeldByCurrentThread()` / `description()`，不继承 JDK `Lock` 或 `AutoCloseable`。`NutLockTemplate` 编排 `NutLockCalculator` 逐项计算 → `executor.execute` → `lock()`，finally 调 `unlock()` 并捕获释放异常。
+- `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回 `LockPlan` 纯数据（按声明顺序的 `LockDefinitionBinding` 列表与最终 `LockProperties`），由调用方自行组装 `NutLockTemplate` 并以 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()`
   获取，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过
   `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖；同类型存在多个 Bean 时仅首个注册的实例生效，其余静默忽略。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
-  `LockKeyFormatter` / `LockExecutor` / `LockReleaser` 三层组件；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
+  `LockKeyFormatter` / `LockExecutor` 组件；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
   `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为
   Bean。
 - `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` →
@@ -201,7 +201,7 @@ createOrder(cmd, orderLockParam));
 
 ## 设计取舍
 
-- **不提供自动续期**：生产环境自动续期不可控，锁过期时间固定，不实现 watchdog 自动续期。由编排层在正常与异常路径统一交释放层释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
+- **不提供自动续期**：生产环境自动续期不可控，锁过期时间固定，不实现 watchdog 自动续期。由编排层在正常与异常路径统一调用 `DistributedLock.unlock()` 释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
 - **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyPartsCalculator` 纯 Java
   方法，保证 key 逻辑可跳转、可单测、可 code review，避免 SpEL 上下文约定膨胀与腐化。
 
@@ -214,7 +214,7 @@ createOrder(cmd, orderLockParam));
 | `timeout`（等待时间） | ✅ | ❌ | `<= 0` 由框架回退全局默认，后端直接收到最终值 |
 | `expire`（过期时间） | ❌ | ✅ | Redis `leaseTime` / 内存租期；ZK 不参与加锁，依赖临时节点与会话 |
 | 联锁 `timeout` 等待语义 | ❌ | ✅ | 框架不统一，按各后端官方语义；强行统一会影响相关实现库的属性配置 |
-| 实际加锁（`tryLock` 阻塞等待） | ❌ | ✅ | `LockExecutor.execute` 各后端实现 |
+| 实际加锁（`tryLock` 阻塞等待） | ❌ | ✅ | `DistributedLock.lock()` 各后端实现 |
 | 联锁获取（多把锁同时获取） | ❌ | ✅ | Redisson `MultiLock` / Curator 联锁 |
 
 ### 执行

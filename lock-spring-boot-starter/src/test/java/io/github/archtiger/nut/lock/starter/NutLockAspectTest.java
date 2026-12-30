@@ -2,16 +2,16 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.annotation.LockItem;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
+import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
-import io.github.archtiger.nut.lock.core.memory.InMemoryLockReleaser;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
+import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.KeyPartsCalculator;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
-import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -45,9 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class NutLockAspectTest {
 
-    private static final LockIdentity ORDER = new LockIdentity("order", List.of("o1"));
+    private static final LockIdentity ORDER = LockIdentity.builder().namespace("order").parts(List.of("o1")).build();
     private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
-    private static final InMemoryLockReleaser RELEASER = new InMemoryLockReleaser();
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, NutLockAutoConfiguration.class))
@@ -77,7 +76,7 @@ class NutLockAspectTest {
             TargetService service = context.getBean(TargetService.class);
             service.multi("o1", "s1");
             assertThat(context.getBean(CapturingExecutor.class).infos.get(0).stream().map(LockInfo::identity).toList())
-                    .containsExactly(ORDER, new LockIdentity("stock", List.of("s1")));
+                    .containsExactly(ORDER, LockIdentity.builder().namespace("stock").parts(List.of("s1")).build());
         });
     }
 
@@ -147,12 +146,18 @@ class NutLockAspectTest {
 
     private static CompletableFuture<Boolean> tryAcquireAsync(LockExecutor executor, LockIdentity identity) {
         return CompletableFuture.supplyAsync(() -> {
-            LockHandle handle = executor.execute(List.of(
-                    new LockInfo(identity, FORMATTER.format(identity), new LockProperties(1, 0))));
+            String key = FORMATTER.format(identity);
+            DistributedLock lock = executor.execute(List.of(
+                    // 模拟上层 Calculator 下发终态值：expire=0 回退全局默认租期。
+                    LockInfo.builder().identity(identity).key(key)
+                            .properties(LockProperties.builder().timeout(1).expire(LockConstant.DEFAULT_EXPIRE).build())
+                            .description("namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")")
+                            .build()));
+            lock.lock();
             try {
                 return true;
             } finally {
-                RELEASER.release(handle);
+                lock.unlock();
             }
         });
     }
@@ -169,7 +174,7 @@ class NutLockAspectTest {
         @Bean
         @Primary
         LockLayers capturingLayers(CapturingExecutor executor) {
-            return new LockLayers(FORMATTER, executor, RELEASER);
+            return new LockLayers(FORMATTER, executor);
         }
 
         @Bean
@@ -187,7 +192,7 @@ class NutLockAspectTest {
         private final List<List<LockInfo>> infos = new ArrayList<>();
 
         @Override
-        public LockHandle execute(List<LockInfo> infos) {
+        public DistributedLock execute(List<LockInfo> infos) {
             this.infos.add(infos);
             return super.execute(infos);
         }
@@ -271,7 +276,8 @@ class NutLockAspectTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("订单").namespace("order")
-                    .partsCalculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p))
+                    .build();
         }
     }
 
@@ -279,7 +285,8 @@ class NutLockAspectTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("库存").namespace("stock")
-                    .partsCalculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p))
+                    .build();
         }
     }
 
@@ -287,7 +294,8 @@ class NutLockAspectTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("未注册").namespace("unregistered")
-                    .partsCalculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p))
+                    .build();
         }
     }
 }

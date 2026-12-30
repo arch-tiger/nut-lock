@@ -2,13 +2,10 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
-import io.github.archtiger.nut.lock.core.memory.InMemoryLockReleaser;
 import io.github.archtiger.nut.lock.curator.CuratorKeyFormatter;
 import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
-import io.github.archtiger.nut.lock.curator.CuratorLockReleaser;
 import io.github.archtiger.nut.lock.redisson.RedissonKeyFormatter;
 import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
-import io.github.archtiger.nut.lock.redisson.RedissonLockReleaser;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.curator.framework.CuratorFramework;
 import org.aspectj.lang.annotation.Aspect;
@@ -27,7 +24,7 @@ import org.springframework.util.ClassUtils;
 import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
 
 /**
- * 根据 plant-zen.nut.lock.backend 条件装配 LockAcquirer Bean；所选后端模块或客户端 Bean 缺失时启动报错提示依赖。
+ * 根据 plant-zen.nut.lock.backend 条件装配 LockLayers Bean；所选后端模块或客户端 Bean 缺失时启动报错提示依赖。
  * 客户端通过 {@link ApplicationContext} 获取，避免库代码对应用侧 Bean 的静态注入告警。
  *
  * @author LiXin
@@ -87,7 +84,7 @@ public class NutLockAutoConfiguration {
     }
 
     /**
-     * 编程式加锁的 Bean 形态：绑定当前后端三层组件，业务侧直接注入使用。
+     * 编程式加锁的 Bean 形态：绑定当前后端两层组件，业务侧直接注入使用。
      */
     @Bean
     NutLockOperations nutLockOperations(LockLayers layers) {
@@ -108,7 +105,8 @@ public class NutLockAutoConfiguration {
         @Bean
         LockLayers redisLockLayers(ApplicationContext context) {
             RedissonClient client = requireClientBean(context, RedissonClient.class, BACKEND_REDIS);
-            return new LockLayers(new RedissonKeyFormatter(), new RedissonLockExecutor(client), new RedissonLockReleaser());
+            return new LockLayers(new RedissonKeyFormatter(),
+                    new RedissonLockExecutor(client));
         }
     }
 
@@ -126,12 +124,13 @@ public class NutLockAutoConfiguration {
         @Bean
         LockLayers curatorLockLayers(ApplicationContext context) {
             CuratorFramework client = requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER);
-            return new LockLayers(new CuratorKeyFormatter(), new CuratorLockExecutor(client), new CuratorLockReleaser());
+            return new LockLayers(new CuratorKeyFormatter(),
+                    new CuratorLockExecutor(client));
         }
     }
 
     /**
-     * 内存后端条件装配：backend=memory 时提供进程内三层组件。
+     * 内存后端条件装配：backend=memory 时提供进程内两层组件。
      *
      * @author LiXin
      * @since 2026/12/28
@@ -143,8 +142,8 @@ public class NutLockAutoConfiguration {
 
         @Bean
         LockLayers memoryLockLayers() {
-            InMemoryLockExecutor executor = new InMemoryLockExecutor();
-            return new LockLayers(new InMemoryKeyFormatter(), executor, new InMemoryLockReleaser());
+            return new LockLayers(new InMemoryKeyFormatter(),
+                    new InMemoryLockExecutor());
         }
     }
 

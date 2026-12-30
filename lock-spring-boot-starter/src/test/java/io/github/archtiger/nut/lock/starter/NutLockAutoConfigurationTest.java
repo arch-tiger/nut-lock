@@ -70,7 +70,7 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择redis且依赖齐备时注册Redisson三层组件() {
+    void 选择redis且依赖齐备时注册Redisson两层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
@@ -87,7 +87,7 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择zookeeper且依赖齐备时注册Curator三层组件() {
+    void 选择zookeeper且依赖齐备时注册Curator两层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .withBean(CuratorFramework.class, () -> stub(CuratorFramework.class))
@@ -102,7 +102,7 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择memory时注册内存三层组件() {
+    void 选择memory时注册内存两层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .run(context -> assertThat(context.getBean(LockLayers.class).executor())
@@ -171,7 +171,7 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void memory后端注册NutLockOperations并绑定三层组件() throws Exception {
+    void memory后端注册NutLockOperations并绑定两层组件() throws Exception {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .run(context -> {
@@ -192,7 +192,8 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("自动注册").namespace("auto")
-                    .partsCalculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p))
+                    .build();
         }
     }
 
@@ -200,7 +201,8 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("手动注册").namespace("manual")
-                    .partsCalculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p))
+                    .build();
         }
     }
 }

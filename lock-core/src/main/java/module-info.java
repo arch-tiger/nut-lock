@@ -13,9 +13,9 @@ module io.github.archtiger.nut.lock.core {
     exports io.github.archtiger.nut.lock.core.constant;
     exports io.github.archtiger.nut.lock.core.memory;
     exports io.github.archtiger.nut.lock.core.model;
+    exports io.github.archtiger.nut.lock.core.spec;
     exports io.github.archtiger.nut.lock.core.spec.acquire;
     exports io.github.archtiger.nut.lock.core.spec.execute;
-    exports io.github.archtiger.nut.lock.core.spec.release;
 
     exports io.github.archtiger.nut.lock.core.internal.utils
             to io.github.archtiger.nut.lock.redisson,

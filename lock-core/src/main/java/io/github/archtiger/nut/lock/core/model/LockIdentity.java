@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 分布式锁的身份标识：namespace 与原始 key 片段列表，由后端实现自行组装与压缩。
+ * 分布式锁的逻辑身份标识：namespace 与原始 key 片段列表，由构造器校验并派生压缩摘要，后端据此组装实际 key。
+ * <p>
+ * {@code compressedParts} 由构造器派生，使用 builder 时无需传入。
  *
  * @param namespace       锁命名空间，用于隔离不同业务域
  * @param parts           命名空间内的原始 key 片段列表，由 KeyPartsCalculator 产出，未拼接

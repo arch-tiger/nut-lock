@@ -44,7 +44,7 @@ public final class NutLockCalculator {
     /**
      * 定义单把锁步骤：只允许定义一个锁，联锁由调用方自行组合多个 {@link LockInfo}。
      */
-    public interface DefineStep {
+    public sealed interface DefineStep permits PropertiesStep, Steps {
 
         /**
          * 定义一个锁及其参数对象。
@@ -60,7 +60,7 @@ public final class NutLockCalculator {
     /**
      * 属性步骤：设置属性后方可计算结果。
      */
-    public interface PropertiesStep {
+    public sealed interface PropertiesStep extends DefineStep permits Steps {
 
         /**
          * 指定本次锁属性。
@@ -74,7 +74,7 @@ public final class NutLockCalculator {
     /**
      * 计算步骤：产出单锁信息纯数据。
      */
-    public interface Calculator {
+    public sealed interface Calculator permits Steps {
 
         /**
          * 执行 key 片段计算并组装单锁信息，不获取锁。
@@ -111,20 +111,32 @@ public final class NutLockCalculator {
         }
 
         @Override
-        public LockInfo calculate() {
-            LockIdentity identity = toIdentity();
-            return new LockInfo(
-                    identity,
-                    formatter.format(identity),
-                    new LockProperties(LockTimeUtil.timeout(properties), LockTimeUtil.expire(properties))
-            );
-        }
-
         @SuppressWarnings({"unchecked", "rawtypes"})
-        private LockIdentity toIdentity() {
+        public LockInfo calculate() {
             LockSpec spec = definition.spec();
             List<String> parts = spec.partsCalculator().calculate(param);
-            return new LockIdentity(spec.namespace(), parts);
+            LockIdentity identity = LockIdentity.builder()
+                    .namespace(spec.namespace())
+                    .parts(parts)
+                    .build();
+            String key = formatter.format(identity);
+            return LockInfo.builder()
+                    .identity(identity)
+                    .key(key)
+                    .properties(LockProperties.builder()
+                            .timeout(LockTimeUtil.timeout(properties))
+                            .expire(LockTimeUtil.expire(properties))
+                            .build())
+                    .description(description(spec, identity, key))
+                    .build();
+        }
+
+        /**
+         * 拼接锁诊断描述：规格名 + namespace、明文片段与后端实际 key，供异常信息与日志使用。
+         */
+        private String description(LockSpec<?> spec, LockIdentity identity, String key) {
+            return spec.description() + " [namespace=" + identity.namespace()
+                    + ", parts=" + identity.parts() + " (" + key + ")]";
         }
     }
 }

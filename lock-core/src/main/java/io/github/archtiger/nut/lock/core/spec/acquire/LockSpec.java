@@ -12,7 +12,8 @@ import java.util.Objects;
  * LockSpec<OrderLockParam> spec = LockSpec.<OrderLockParam>builder()
  *         .description("创建订单")
  *         .namespace("order")
- *         .partsCalculator(p -> List.of(p.user().tenantId(), p.order().orderId()));
+ *         .partsCalculator(p -> List.of(p.user().tenantId(), p.order().orderId()))
+ *         .build();
  * }</pre>
  *
  * @param <T>              锁键计算所依据的业务对象类型
@@ -46,13 +47,18 @@ public record LockSpec<T>(
     }
 
     public interface PartsCalculatorStep<T> {
-        LockSpec<T> partsCalculator(KeyPartsCalculator<T> partsCalculator);
+        BuildStep<T> partsCalculator(KeyPartsCalculator<T> partsCalculator);
+    }
+
+    public interface BuildStep<T> {
+        LockSpec<T> build();
     }
 
     private static final class Builder<T>
-            implements DescriptionStep<T>, NamespaceStep<T>, PartsCalculatorStep<T> {
+            implements DescriptionStep<T>, NamespaceStep<T>, PartsCalculatorStep<T>, BuildStep<T> {
         private String description;
         private String namespace;
+        private KeyPartsCalculator<T> partsCalculator;
 
         private Builder() {
         }
@@ -70,7 +76,13 @@ public record LockSpec<T>(
         }
 
         @Override
-        public LockSpec<T> partsCalculator(KeyPartsCalculator<T> partsCalculator) {
+        public BuildStep<T> partsCalculator(KeyPartsCalculator<T> partsCalculator) {
+            this.partsCalculator = partsCalculator;
+            return this;
+        }
+
+        @Override
+        public LockSpec<T> build() {
             return new LockSpec<>(description, namespace, partsCalculator);
         }
     }

@@ -1,27 +1,27 @@
 # 基础 API 设计规范
 
-`lock-core` 模块承载跨后端共享的契约与数据类型：方法级注解、锁标识、锁属性、单锁计算产物与三层 SPI。本规范只解释实现，不新增对外行为；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
+`lock-core` 模块承载跨后端共享的契约与数据类型：方法级注解、锁标识、锁属性、单锁计算产物、获取与执行两层 SPI 及自有锁契约。本规范只解释实现，不新增对外行为；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
 
 ## 一、职责边界
 
 - `lock-core` 只放契约、不可变数据类型与注解解析入口；Redis / ZooKeeper 的加锁逻辑在各自后端模块，`core.memory` 提供进程内默认实现。
-- 注解只表达加锁声明，`NutLockMethodResolver` 收集注解并返回 `NutLockTemplate.Builder`，由调用方触发模板编排，后端实现负责实际获取与释放，设计动机见 [设计规范](../设计规范.md)。
+- 注解只表达加锁声明，`NutLockMethodResolver` 收集注解并返回 `LockPlan` 纯数据，由调用方自行组装 `NutLockTemplate`，后端实现负责实际获取与释放，设计动机见 [设计规范](../设计规范.md)。
 - 后端模块依赖本模块暴露的类型，不反向依赖。
 
 ## 二、类型关系
 
-- 三层 SPI 按 `spec.acquire`（`LockDefinition`、`KeyPartsCalculator`、`LockSpec`、`LockKeyFormatter`）、`spec.execute`（`LockExecutor`、`LockHandle`、`AbstractLockHandle`）、`spec.release`（`LockReleaser`）分包，分别对应获取、执行、释放。
+- `LockDefinitionBinding` / `LockPlan`：注解解析结果的纯数据载体，前者保存单个锁定义实例与对应实参（也被 `NutLockTemplate` 复用为待计算锁项），后者保存按声明顺序的 `LockDefinitionBinding` 列表与最终 `LockProperties`，不依赖 `NutLockTemplate` 与 SPI。
+- SPI 按 `spec`（`DistributedLock`、`AbstractDistributedLock`）、`spec.acquire`（`LockDefinition`、`KeyPartsCalculator`、`LockSpec`、`LockKeyFormatter`）、`spec.execute`（`LockExecutor`）分包，分别对应自有锁契约、获取层与执行层；释放并入 `DistributedLock`。
 - `NutLock` / `LockItem`：方法级注解，`@NutLock.value()` 收集 `@LockItem` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
-- `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.get()` 取锁定义实例并解析 `LockProperties`，返回 `NutLockTemplate.Builder`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
+- `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.getOrThrow()` 取锁定义实例并解析 `LockProperties`，返回 `LockPlan`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表 + 派生压缩摘要），由注解解析后产出；`compressedParts()` 为构造期派生的片段拼接压缩摘要，后端仅决定与 namespace 的组合方式。
-- `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时获取层与执行端按默认时长处理。
-- `LockInfo`：单锁计算产物 record（`LockIdentity` + 后端 key + 最终 `LockProperties`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元。
-- `LockKeyFormatter`：公开的获取层 key 格式化 SPI，供获取层定制 `LockInfo.key`；内存、Redisson、Curator 各自提供实现，执行层不依赖获取层入口。
-- `NutLockCalculator`：单锁纯计算入口，分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 不继承 `DefineStep` 以在编译期限制单锁；`calculate()` 时才调用 `LockSpec.partsCalculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockInfo`，不触碰锁实现。`NutLockTemplate` 复用该入口逐项计算单锁信息并组装联锁。
-- `LockExecutor`：执行层 SPI，接收 `List<LockInfo>`（至少一项，一项单锁、多项联锁），此时才真正加锁并返回 `LockHandle`；`describe` 默认方法产出明文与 key 的诊断描述。
-- `LockHandle` / `AbstractLockHandle`：执行层产出的不透明释放凭据，仅携带 `identity()` 供日志与排障。
-- `LockReleaser`：释放层 SPI，只负责 `release(LockHandle)` 与 `isHeldByCurrentThread(LockHandle)`。
-- `NutLockTemplate`：编排三层——收集锁定义与参数后，在 `run` 时经 `NutLockCalculator` 算出单锁信息列表、交 `LockExecutor.execute`，finally 交 `LockReleaser.release` 并捕获释放异常。
+- `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 表示缺省，默认值回退统一由上层 `NutLockCalculator` 在产出 `LockInfo` 时完成，执行端只接收已回退的终态值。
+- `LockInfo`：单锁计算产物 record（`LockIdentity` + 后端 key + 最终 `LockProperties` + `description`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元；`description` 由 `LockSpec.description()`、namespace、明文片段与实际 key 一次生成，整批拼接由调用方按 `LockInfo::description` 自行 join。
+- `LockKeyFormatter`：公开的获取层 key 格式化 SPI，供获取层定制 `LockInfo.key`；内存、Redisson、Curator 各自提供实现，由 `NutLockTemplate` 持有，执行层不依赖获取层入口。
+- `NutLockCalculator`：单锁纯计算入口，分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 不继承 `DefineStep` 以在编译期限制单锁；`calculate()` 时才调用 `LockSpec.partsCalculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockInfo` 及描述，不触碰锁实现；`NutLockTemplate` 编排时逐项调用本入口计算 `List<LockInfo>`。
+- `LockExecutor`：执行层 SPI，接收 `List<LockInfo>`（至少一项，一项单锁、多项联锁），只按后端组装延迟加锁的 `DistributedLock`，不触达后端。
+- `DistributedLock` / `AbstractDistributedLock`：框架自有的延迟加锁契约与骨架实现；`lock()` 才真正获取锁，`unlock()` 释放，`isHeldByCurrentThread()` 判定持有，`description()` 透传获取阶段描述；三个后端各提供最终实现。
+- `NutLockTemplate`：编排两层——收集锁定义与参数后，在 `run` 时经 `NutLockCalculator` 逐项计算 `List<LockInfo>`、`executor.execute` 组装锁并调用 `lock()`，finally 调用 `unlock()` 并捕获释放异常。
 
 ## 三、注解属性规模
 
@@ -39,7 +39,7 @@
 
 - 运行期判定统一用 `<= 0`，不用 `== -1`。
 - 原因：时长类参数的合法语义是正数毫秒；`0` 与负数均无业务意义，统一收归"走全局默认"，避免哨兵值割裂。
-- `NutLockMethodResolver` 对注解时长仅取正数，非正数交给 `LockTimeUtil` 回退全局默认时长；执行端同样经 `LockTimeUtil` 兜底。
+- `NutLockMethodResolver` 对注解时长仅取正数，非正数交给 `LockTimeUtil` 回退全局默认时长；回退统一在上层完成，执行端不再经 `LockTimeUtil` 兜底，直接使用 `LockInfo` 中已回退的终态时长。
 
 > 注：默认值语义属于对外行为契约，本规范只解释实现侧如何判定；契约正文以 `README.md` 为准。
 
@@ -49,5 +49,5 @@
 
 ## 六、空值约定
 
-- `LockProperties.timeout` 与 `expire` 均为毫秒 `long`，`<= 0` 时解析端与执行端统一回退默认时长。
-- 后端执行端对 `<= 0` 的时长统一回退全局默认常量，不抛异常。
+- `LockProperties.timeout` 与 `expire` 均为毫秒 `long`，`<= 0` 表示缺省；默认值回退统一由上层 `NutLockCalculator` 完成，其产出 `LockInfo` 中的时长必为已回退的终态值。
+- 后端执行端假定 `LockInfo.properties` 为终态值，直接使用、不再回退；收到 `<= 0` 的时长视为上层违约。
