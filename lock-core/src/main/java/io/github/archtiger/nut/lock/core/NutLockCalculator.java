@@ -121,7 +121,6 @@ public final class NutLockCalculator {
                     .build();
             String key = formatter.format(identity);
             return LockInfo.builder()
-                    .identity(identity)
                     .key(key)
                     .properties(LockProperties.builder()
                             .timeout(LockTimeUtil.timeout(properties))
@@ -134,7 +133,7 @@ public final class NutLockCalculator {
         /**
          * 拼接锁诊断描述：规格名 + namespace、明文片段与后端实际 key，供异常信息与日志使用。
          */
-        private String description(LockSpec<?> spec, LockIdentity identity, String key) {
+        private static String description(LockSpec<?> spec, LockIdentity identity, String key) {
             return spec.description() + " [namespace=" + identity.namespace()
                     + ", parts=" + identity.parts() + " (" + key + ")]";
         }

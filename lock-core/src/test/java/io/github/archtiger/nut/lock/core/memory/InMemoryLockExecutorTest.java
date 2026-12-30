@@ -186,7 +186,7 @@ class InMemoryLockExecutorTest {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         assertThat(infos(List.of(ORDER), 200, 0).stream()
                 .map(LockInfo::description).collect(Collectors.joining(",")))
-                .matches("namespace=order, parts=\\[o1\\] \\(order:[0-9a-f]{32}\\)");
+                .matches("namespace=order, parts=\\[o1\\] \\(nut_lock:order:[0-9a-f]{32}\\)");
     }
 
     @Test
@@ -342,7 +342,6 @@ class InMemoryLockExecutorTest {
         long finalTimeout = timeout > 0 ? timeout : LockConstant.DEFAULT_TIMEOUT;
         long finalExpire = expire > 0 ? expire : LockConstant.DEFAULT_EXPIRE;
         return LockInfo.builder()
-                .identity(identity)
                 .key(key)
                 .properties(LockProperties.builder().timeout(finalTimeout).expire(finalExpire).build())
                 .description("namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")")

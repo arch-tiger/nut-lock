@@ -65,8 +65,8 @@ class NutLockAspectTest {
             assertThat(service.single("o1")).isEqualTo("o1");
             assertThat(context.getBean(CapturingExecutor.class).infos)
                     .singleElement()
-                    .satisfies(infos -> assertThat(infos.stream().map(LockInfo::identity).toList())
-                            .containsExactly(ORDER));
+                    .satisfies(infos -> assertThat(infos.stream().map(LockInfo::key).toList())
+                            .containsExactly(FORMATTER.format(ORDER)));
         });
     }
 
@@ -75,8 +75,9 @@ class NutLockAspectTest {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             service.multi("o1", "s1");
-            assertThat(context.getBean(CapturingExecutor.class).infos.get(0).stream().map(LockInfo::identity).toList())
-                    .containsExactly(ORDER, LockIdentity.builder().namespace("stock").parts(List.of("s1")).build());
+            assertThat(context.getBean(CapturingExecutor.class).infos.get(0).stream().map(LockInfo::key).toList())
+                    .containsExactly(FORMATTER.format(ORDER),
+                            FORMATTER.format(LockIdentity.builder().namespace("stock").parts(List.of("s1")).build()));
         });
     }
 
@@ -139,8 +140,8 @@ class NutLockAspectTest {
                 .run(context -> {
                     assertThat(context.getBean(Api.class).execute("o1")).isEqualTo("o1");
                     assertThat(context.getBean(CapturingExecutor.class).infos).singleElement()
-                            .satisfies(infos -> assertThat(infos.stream().map(LockInfo::identity).toList())
-                                    .containsExactly(ORDER));
+                            .satisfies(infos -> assertThat(infos.stream().map(LockInfo::key).toList())
+                                    .containsExactly(FORMATTER.format(ORDER)));
                 });
     }
 
@@ -149,7 +150,7 @@ class NutLockAspectTest {
             String key = FORMATTER.format(identity);
             DistributedLock lock = executor.execute(List.of(
                     // 模拟上层 Calculator 下发终态值：expire=0 回退全局默认租期。
-                    LockInfo.builder().identity(identity).key(key)
+                    LockInfo.builder().key(key)
                             .properties(LockProperties.builder().timeout(1).expire(LockConstant.DEFAULT_EXPIRE).build())
                             .description("namespace=" + identity.namespace() + ", parts=" + identity.parts() + " (" + key + ")")
                             .build()));

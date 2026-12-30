@@ -4,7 +4,6 @@ import io.github.archtiger.nut.lock.core.annotation.LockItem;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
-import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockPlan;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
@@ -73,16 +72,15 @@ class NutLockMethodResolverTest {
     void 单锁解析产出对应锁身份() throws NoSuchMethodException {
         Method method = method("single", String.class);
         run(DEFAULTS, method, new Object[]{"o1"}, () -> "o1");
-        assertThat(requests.get(0).stream().map(LockInfo::identity).toList()).containsExactly(LockIdentity.builder().namespace("order").parts(List.of("o1")).build());
+        assertThat(requests.get(0).stream().map(LockInfo::key).toList()).containsExactly("order:o1");
     }
 
     @Test
     void 联锁按声明顺序收集锁身份() throws NoSuchMethodException {
         Method method = method("multi", String.class, String.class);
         run(DEFAULTS, method, new Object[]{"o1", "s1"}, () -> "o1:s1");
-        assertThat(requests.get(0).stream().map(LockInfo::identity).toList()).containsExactly(
-                LockIdentity.builder().namespace("order").parts(List.of("o1")).build(),
-                LockIdentity.builder().namespace("sku").parts(List.of("s1")).build());
+        assertThat(requests.get(0).stream().map(LockInfo::key).toList()).containsExactly(
+                "order:o1", "sku:s1");
     }
 
     @Test
@@ -183,7 +181,7 @@ class NutLockMethodResolverTest {
     void 索引形式paramName取对应实参() throws NoSuchMethodException {
         Method method = method("byIndex", String.class, String.class);
         run(DEFAULTS, method, new Object[]{"cmd", "o1"}, () -> "o1");
-        assertThat(requests.get(0).stream().map(LockInfo::identity).toList()).containsExactly(LockIdentity.builder().namespace("order").parts(List.of("o1")).build());
+        assertThat(requests.get(0).stream().map(LockInfo::key).toList()).containsExactly("order:o1");
     }
 
     @Test

@@ -72,9 +72,9 @@ class NutLockTemplateTest {
                 .properties(PROPERTIES)
                 .runWithoutResult(() -> {
                 });
-        assertThat(executor.infos.get(0).stream().map(LockInfo::identity)).containsExactly(
-                LockIdentity.builder().namespace("order").parts(List.of("o1")).build(),
-                LockIdentity.builder().namespace("stock").parts(List.of("s1")).build());
+        assertThat(executor.infos.get(0).stream().map(LockInfo::key).toList()).containsExactly(
+                FORMATTER.format(LockIdentity.builder().namespace("order").parts(List.of("o1")).build()),
+                FORMATTER.format(LockIdentity.builder().namespace("stock").parts(List.of("s1")).build()));
     }
 
     @Test
@@ -149,7 +149,6 @@ class NutLockTemplateTest {
         long finalTimeout = timeout > 0 ? timeout : LockConstant.DEFAULT_TIMEOUT;
         long finalExpire = expire > 0 ? expire : LockConstant.DEFAULT_EXPIRE;
         return LockInfo.builder()
-                .identity(identity)
                 .key(FORMATTER.format(identity))
                 .properties(LockProperties.builder().timeout(finalTimeout).expire(finalExpire).build())
                 .description("订单 [namespace=order, parts=[" + key + "]]")

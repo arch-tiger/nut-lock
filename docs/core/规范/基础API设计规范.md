@@ -16,8 +16,8 @@
 - `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.getOrThrow()` 取锁定义实例并解析 `LockProperties`，返回 `LockPlan`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表 + 派生压缩摘要），由注解解析后产出；`compressedParts()` 为构造期派生的片段拼接压缩摘要，后端仅决定与 namespace 的组合方式。
 - `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 表示缺省，默认值回退统一由上层 `NutLockCalculator` 在产出 `LockInfo` 时完成，执行端只接收已回退的终态值。
-- `LockInfo`：单锁计算产物 record（`LockIdentity` + 后端 key + 最终 `LockProperties` + `description`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元；`description` 由 `LockSpec.description()`、namespace、明文片段与实际 key 一次生成，整批拼接由调用方按 `LockInfo::description` 自行 join。
-- `LockKeyFormatter`：公开的获取层 key 格式化 SPI，供获取层定制 `LockInfo.key`；内存、Redisson、Curator 各自提供实现，由 `NutLockTemplate` 持有，执行层不依赖获取层入口。
+- `LockInfo`：单锁计算产物 record（后端 key + 最终 `LockProperties` + `description`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元；`description` 由 `LockSpec.description()`、namespace、明文片段与实际 key 一次生成，整批拼接由调用方按 `LockInfo::description` 自行 join。
+- `LockKeyFormatter`：公开的获取层 key 格式化 SPI，供获取层定制 `LockInfo.key`；内存、Redisson、Curator 各自提供实现，由 `NutLockTemplate` 持有，执行层不依赖获取层入口。实现层统一拼接 `LockConstant.KEY_PREFIX` 作为 key 前缀，保证全框架 key 命名空间一致；自定义 formatter 由调用方自行决定是否拼接前缀。
 - `NutLockCalculator`：单锁纯计算入口，分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 不继承 `DefineStep` 以在编译期限制单锁；`calculate()` 时才调用 `LockSpec.partsCalculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockInfo` 及描述，不触碰锁实现；`NutLockTemplate` 编排时逐项调用本入口计算 `List<LockInfo>`。
 - `LockExecutor`：执行层 SPI，接收 `List<LockInfo>`（至少一项，一项单锁、多项联锁），只按后端组装延迟加锁的 `DistributedLock`，不触达后端。
 - `DistributedLock` / `AbstractDistributedLock`：框架自有的延迟加锁契约与骨架实现；`lock()` 才真正获取锁，`unlock()` 释放，`isHeldByCurrentThread()` 判定持有，`description()` 透传获取阶段描述；三个后端各提供最终实现。
@@ -45,7 +45,7 @@
 
 ## 五、record 注释
 
-`LockIdentity` / `LockProperties` / `LockInfo` 均为 record，组件字段注释统一写在类级 Javadoc 的 `@param`，不在组件声明处另写。
+`LockIdentity` / `LockProperties` / `LockInfo` 均为 record，组件字段注释统一写在类级 Javadoc 的 `@param`，不在组件声明处另写。`LockIdentity` 仅作为 `LockKeyFormatter` 的输入与 description 拼接的中间产物，不再作为 `LockInfo` 的组件。
 
 ## 六、空值约定
 

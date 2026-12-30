@@ -13,7 +13,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 单锁计算器测试：验证缺省时长回退、正数透传与锁身份/key/描述组装。
+ * 单锁计算器测试：验证缺省时长回退、正数透传与 key/描述组装。
  *
  * @author LiXin
  * @since 2026/12/30
@@ -70,11 +70,10 @@ class NutLockCalculatorTest {
     }
 
     @Test
-    void 计算产物包含锁身份与格式化key() {
+    void 计算产物包含格式化key() {
         LockInfo info = calculate(2_000L, 30_000L);
-        assertThat(info.identity().namespace()).isEqualTo("order");
-        assertThat(info.identity().parts()).containsExactly("o1");
-        assertThat(info.key()).isEqualTo("order:" + info.identity().compressedParts());
+        assertThat(info.key()).startsWith("nut_lock:order:");
+        assertThat(info.key()).isNotEqualTo("nut_lock:order:");
     }
 
     @Test

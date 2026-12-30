@@ -8,8 +8,8 @@
 
 | 编号 | 场景 | 前置条件 / 输入 | 预期结果 | 对应测试方法 |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | 单锁拦截 | 调用 `TargetService.single("o1")` | 捕获一个 `List<LockInfo>`，`LockInfo.identity()` 为 `order/[o1]` | 单锁方法被自动拦截并组装单锁信息 |
-| 2 | 联锁顺序 | 调用 `TargetService.multi("o1", "s1")` | `LockInfo.identity()` 按声明顺序包含 `order/[o1]`、`stock/[s1]` | 联锁按声明顺序拦截 |
+| 1 | 单锁拦截 | 调用 `TargetService.single("o1")` | 捕获一个 `List<LockInfo>`，`LockInfo.key()` 为 `order:xxh3摘要` | 单锁方法被自动拦截并组装单锁信息 |
+| 2 | 联锁顺序 | 调用 `TargetService.multi("o1", "s1")` | `LockInfo.key()` 按声明顺序包含 order 与 stock 两把锁 | 联锁按声明顺序拦截 |
 | 3 | 全局默认时长 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `single` | `LockInfo.properties()` 的 `timeout()` / `expire()` 为 `1000` / `5000` | 切面使用全局默认时长 |
 | 4 | 注解时长覆盖 | `plant-zen.nut.lock.timeout=1000`、`expire=5000`，调用 `customProperties` | `LockInfo.properties()` 的 `timeout()` / `expire()` 为 `200` / `600` | 注解时长覆盖全局默认时长 |
 | 5 | 受检异常传播 | 调用声明抛 `IOException` 的注解方法 | `IOException` 原样抛出，锁已释放 | 业务受检异常原样传播并释放锁 |
