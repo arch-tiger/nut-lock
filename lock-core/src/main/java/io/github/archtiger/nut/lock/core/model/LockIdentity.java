@@ -11,7 +11,7 @@ import java.util.Objects;
  * 分布式锁的身份标识：namespace 与原始 key 片段列表，由后端实现自行组装与压缩。
  *
  * @param namespace       锁命名空间，用于隔离不同业务域
- * @param parts           命名空间内的原始 key 片段列表，由 KeyCalculator 产出，未拼接
+ * @param parts           命名空间内的原始 key 片段列表，由 KeyPartsCalculator 产出，未拼接
  * @param compressedParts 片段按框架分隔符拼接后的压缩摘要，由构造器从 parts 派生
  * @author LiXin
  * @since 2026/12/28

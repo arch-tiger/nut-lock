@@ -78,7 +78,7 @@ public final class OrderCreateLock implements LockDefinition<OrderLockParam> {
         return LockSpec.<OrderLockParam>builder()
                 .description("创建订单")
                 .namespace("order")
-                .calculator(p -> List.of(p.user().tenantId(), p.order().orderId()));
+                .partsCalculator(p -> List.of(p.user().tenantId(), p.order().orderId()));
     }
 }
 ```
@@ -91,7 +91,7 @@ public final class StockDeductLock implements LockDefinition<StockLockParam> {
         return LockSpec.<StockLockParam>builder()
                 .description("库存扣减")
                 .namespace("stock")
-                .calculator(p -> List.of(p.warehouse().warehouseId(), p.sku().skuId()));
+                .partsCalculator(p -> List.of(p.warehouse().warehouseId(), p.sku().skuId()));
     }
 }
 ```
@@ -163,14 +163,14 @@ createOrder(cmd, orderLockParam));
 
 ### 5. 单锁信息计算
 
-不经托管执行、只想自行装配原生锁时，使用 `NutLockCalculator.with(formatter).define(definition, param).properties(properties).calculate()`：获取层对外开放，`formatter` 为公开的 `LockKeyFormatter` SPI（后端各提供一种实现，也可自定义）用于生成 `LockInfo.key`；只计算单锁并产出 `LockInfo`（`LockIdentity` 身份、后端实际 key、回退后的最终 `timeout` / `expire`），纯数据，不含任何锁实现对象；`KeyCalculator` 在 `calculate()` 时才执行，不创建、不获取锁，也不负责释放。`define` 只接受一个锁定义，`PropertiesStep` 不提供再次 `define`，联锁由使用者自行组合多个 `LockInfo`。
+不经托管执行、只想自行装配原生锁时，使用 `NutLockCalculator.with(formatter).define(definition, param).properties(properties).calculate()`：获取层对外开放，`formatter` 为公开的 `LockKeyFormatter` SPI（后端各提供一种实现，也可自定义）用于生成 `LockInfo.key`；只计算单锁并产出 `LockInfo`（`LockIdentity` 身份、后端实际 key、回退后的最终 `LockProperties`），纯数据，不含任何锁实现对象；`KeyPartsCalculator` 在 `calculate()` 时才执行，不创建、不获取锁，也不负责释放。`define` 只接受一个锁定义，`PropertiesStep` 不提供再次 `define`，联锁由使用者自行组合多个 `LockInfo`。
 
 ### 6. 约定
 
 - 锁参数对象独立于领域实体，字段按锁需要定义，可嵌套值对象；用 `record` 或不可变类，不用 `Map<String, Object>`；一个锁定义的
   `T` 固定。
 - `LockDefinition.spec()` 的实现方式与缓存策略由使用者自行决定，框架只按类型缓存 `LockDefinition` 实例，不干预 `spec()` 的实现。
-- `KeyCalculator` 为纯函数，只读锁参数字段，返回单锁 key 片段；不查库、不调远程、不读 Spring 上下文；空列表、`null`、空片段视为配置错误。片段按原样以 NUL 字符（`\u0000`）拼接后压缩，框架不转义用户数据；片段自身含该分隔符时构造期报错。
+- `KeyPartsCalculator` 为纯函数，只读锁参数字段，返回单锁 key 片段；不查库、不调远程、不读 Spring 上下文；空列表、`null`、空片段视为配置错误。片段按原样以 NUL 字符（`\u0000`）拼接后压缩，框架不转义用户数据；片段自身含该分隔符时构造期报错。
 - `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的类型，`paramName` 必填，为对应方法入参的形参名（需
   `-parameters`）或纯数字形参索引，类型可赋给 `T`；同一方法所有 `paramName` 同为形参名或同为纯数字索引，禁止混用；`value()`
   至少一项。
@@ -185,7 +185,7 @@ createOrder(cmd, orderLockParam));
   指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或纯数字形参索引（如 `1`，不依赖编译形参名）；同一方法的所有
   `paramName` 必须同为形参名或同为纯数字索引，禁止混用。
 - `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
-- `LockInfo`（`LockIdentity` + 后端 key + 最终 `timeout` / `expire`）是获取层产出、执行层消费的最小单元；`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时回退全局默认时长。
+- `LockInfo`（`LockIdentity` + 后端 key + 最终 `LockProperties`）是获取层产出、执行层消费的最小单元；`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时回退全局默认时长。
 - 三层 SPI 解耦：获取层 `LockKeyFormatter` 对外开放可定制，经 `NutLockCalculator` 计算 `LockInfo`；执行层 `LockExecutor` 消费 `List<LockInfo>`（一项为单锁、多项为联锁，至少一项），此时才真正加锁并返回不透明的 `LockHandle`；释放层 `LockReleaser` 只负责释放 `LockHandle` 与判定持有状态。三层由 `NutLockTemplate` 编排，`run` / `runWithoutResult` 时才计算并加锁，finally 交释放层释放，加锁失败由执行层抛异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回
   `NutLockTemplate.Builder`，由其 `run` / `runWithoutResult` 加锁执行。锁定义实例只通过 `LockDefinition.get()`
@@ -202,7 +202,7 @@ createOrder(cmd, orderLockParam));
 ## 设计取舍
 
 - **不提供自动续期**：生产环境自动续期不可控，锁过期时间固定，不实现 watchdog 自动续期。由编排层在正常与异常路径统一交释放层释放；崩溃后锁按 `expire` 到期自然释放，避免续期任务在 JVM 假死时一直占锁。
-- **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyCalculator` 纯 Java
+- **不使用 SpEL 计算 key**：锁 key 不在注解里写表达式，而是收敛为 `LockDefinition.spec()` 中的 `KeyPartsCalculator` 纯 Java
   方法，保证 key 逻辑可跳转、可单测、可 code review，避免 SpEL 上下文约定膨胀与腐化。
 
 ## 职责分工

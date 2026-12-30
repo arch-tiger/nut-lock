@@ -40,8 +40,8 @@ public class InMemoryLockExecutor implements LockExecutor {
         }
         purgeExpired();
         List<String> keys = infos.stream().map(LockInfo::key).toList();
-        long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(infos.get(0).timeout()));
-        long leaseNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.expire(infos.get(0).expire()));
+        long waitNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.timeout(infos.get(0).properties()));
+        long leaseNanos = LockConstant.TIME_UNIT.toNanos(LockTimeUtil.expire(infos.get(0).properties()));
         String identity = describe(infos);
         List<Lease> held = acquireBlocking(keys, waitNanos, leaseNanos);
         if (held == null) {

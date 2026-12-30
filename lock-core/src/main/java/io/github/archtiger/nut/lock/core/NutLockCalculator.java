@@ -116,15 +116,14 @@ public final class NutLockCalculator {
             return new LockInfo(
                     identity,
                     formatter.format(identity),
-                    LockTimeUtil.timeout(properties),
-                    LockTimeUtil.expire(properties)
+                    new LockProperties(LockTimeUtil.timeout(properties), LockTimeUtil.expire(properties))
             );
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         private LockIdentity toIdentity() {
             LockSpec spec = definition.spec();
-            List<String> parts = spec.calculator().calculate(param);
+            List<String> parts = spec.partsCalculator().calculate(param);
             return new LockIdentity(spec.namespace(), parts);
         }
     }

@@ -4,6 +4,7 @@ import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor.Lease;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockInfo;
+import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.junit.jupiter.api.Test;
@@ -299,7 +300,7 @@ class InMemoryLockExecutorTest {
         assertThatThrownBy(() -> LockSpec.<String>builder()
                 .description("desc")
                 .namespace("order/a")
-                .calculator(p -> List.of(p)))
+                .partsCalculator(p -> List.of(p)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("namespace must not contain '/'");
     }
@@ -359,7 +360,7 @@ class InMemoryLockExecutorTest {
     }
 
     private static LockInfo info(LockIdentity identity, long timeout, long expire) {
-        return new LockInfo(identity, FORMATTER.format(identity), timeout, expire);
+        return new LockInfo(identity, FORMATTER.format(identity), new LockProperties(timeout, expire));
     }
 
     private static List<LockInfo> infos(List<LockIdentity> identities, long timeout, long expire) {

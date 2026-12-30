@@ -7,7 +7,7 @@ import io.github.archtiger.nut.lock.core.memory.InMemoryLockReleaser;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;
 import io.github.archtiger.nut.lock.core.model.LockInfo;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
-import io.github.archtiger.nut.lock.core.spec.acquire.KeyCalculator;
+import io.github.archtiger.nut.lock.core.spec.acquire.KeyPartsCalculator;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.execute.LockHandle;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
@@ -86,8 +86,8 @@ class NutLockTemplateTest {
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
         LockInfo info = executor.infos.get(0).get(0);
-        assertThat(info.timeout()).isEqualTo(PROPERTIES.timeout());
-        assertThat(info.expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        assertThat(info.properties().timeout()).isEqualTo(PROPERTIES.timeout());
+        assertThat(info.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
@@ -148,7 +148,7 @@ class NutLockTemplateTest {
 
     private static LockInfo lockInfo(String key, long timeout, long expire) {
         return new LockInfo(new LockIdentity("order", List.of(key)),
-                FORMATTER.format(new LockIdentity("order", List.of(key))), timeout, expire);
+                FORMATTER.format(new LockIdentity("order", List.of(key))), new LockProperties(timeout, expire));
     }
 
     private static CompletableFuture<Boolean> tryAcquireAsync(InMemoryLockExecutor executor, String key) {
@@ -176,7 +176,7 @@ class NutLockTemplateTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("订单").namespace("order")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 
@@ -184,7 +184,7 @@ class NutLockTemplateTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("库存").namespace("stock")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 }

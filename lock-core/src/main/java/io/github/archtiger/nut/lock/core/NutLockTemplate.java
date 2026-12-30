@@ -193,7 +193,7 @@ public final class NutLockTemplate {
         }
 
         /**
-         * 组装单锁信息列表：逐项经获取层计算，run 时才执行 calculator。
+         * 组装单锁信息列表：逐项经获取层计算，run 时才执行 key 片段计算。
          */
         private List<LockInfo> buildInfos() {
             return pendingLocks.stream()

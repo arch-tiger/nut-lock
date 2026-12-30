@@ -10,14 +10,14 @@
 
 ## 二、类型关系
 
-- 三层 SPI 按 `spec.acquire`（`LockDefinition`、`KeyCalculator`、`LockSpec`、`LockKeyFormatter`）、`spec.execute`（`LockExecutor`、`LockHandle`、`AbstractLockHandle`）、`spec.release`（`LockReleaser`）分包，分别对应获取、执行、释放。
+- 三层 SPI 按 `spec.acquire`（`LockDefinition`、`KeyPartsCalculator`、`LockSpec`、`LockKeyFormatter`）、`spec.execute`（`LockExecutor`、`LockHandle`、`AbstractLockHandle`）、`spec.release`（`LockReleaser`）分包，分别对应获取、执行、释放。
 - `NutLock` / `LockItem`：方法级注解，`@NutLock.value()` 收集 `@LockItem` 数组，声明锁定义类型、锁参数入参名与时长属性；行为契约以 `README.md` 与 `docs/使用说明.md` 为准。
 - `NutLockMethodResolver`：注解解析入口，按 `paramName`（形参名或纯数字索引）匹配方法实参、通过 `LockDefinition.get()` 取锁定义实例并解析 `LockProperties`，返回 `NutLockTemplate.Builder`。`paramName` 定位由 `MethodParamUtil.resolveAll` 一次性完成：同一方法所有定位表达式先定模式（全索引 / 全形参名），再批量校验，最后按序取值；混用形参名与纯数字索引抛 `IllegalStateException`。
 - `LockIdentity`：锁的身份标识（namespace + 原始 key 片段列表 + 派生压缩摘要），由注解解析后产出；`compressedParts()` 为构造期派生的片段拼接压缩摘要，后端仅决定与 namespace 的组合方式。
 - `LockProperties`：超时与过期属性，毫秒 `long`；`<= 0` 时获取层与执行端按默认时长处理。
-- `LockInfo`：单锁计算产物 record（`LockIdentity` + 后端 key + 最终 `timeout` / `expire`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元。四个 model record 均不提供 Builder，构造器直接收集字段。
+- `LockInfo`：单锁计算产物 record（`LockIdentity` + 后端 key + 最终 `LockProperties`），纯数据、不含锁实现对象，是获取层产出、执行层消费的最小单元。
 - `LockKeyFormatter`：公开的获取层 key 格式化 SPI，供获取层定制 `LockInfo.key`；内存、Redisson、Curator 各自提供实现，执行层不依赖获取层入口。
-- `NutLockCalculator`：单锁纯计算入口，分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 不继承 `DefineStep` 以在编译期限制单锁；`calculate()` 时才调用 `LockSpec.calculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockInfo`，不触碰锁实现。`NutLockTemplate` 复用该入口逐项计算单锁信息并组装联锁。
+- `NutLockCalculator`：单锁纯计算入口，分步接口 `define` → `properties` → `calculate`，`PropertiesStep` 不继承 `DefineStep` 以在编译期限制单锁；`calculate()` 时才调用 `LockSpec.partsCalculator()` 生成 `LockIdentity`，经 `LockKeyFormatter.format` 与 `LockTimeUtil` 组装 `LockInfo`，不触碰锁实现。`NutLockTemplate` 复用该入口逐项计算单锁信息并组装联锁。
 - `LockExecutor`：执行层 SPI，接收 `List<LockInfo>`（至少一项，一项单锁、多项联锁），此时才真正加锁并返回 `LockHandle`；`describe` 默认方法产出明文与 key 的诊断描述。
 - `LockHandle` / `AbstractLockHandle`：执行层产出的不透明释放凭据，仅携带 `identity()` 供日志与排障。
 - `LockReleaser`：释放层 SPI，只负责 `release(LockHandle)` 与 `isHeldByCurrentThread(LockHandle)`。

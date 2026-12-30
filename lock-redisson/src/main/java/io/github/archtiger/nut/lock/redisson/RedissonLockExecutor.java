@@ -35,7 +35,7 @@ public class RedissonLockExecutor implements LockExecutor {
         RLock lock = infos.size() > 1 ? redisson.getMultiLock(delegates) : delegates[0];
         String identity = describe(infos);
         boolean acquired = tryAcquire(lock,
-                LockTimeUtil.timeout(infos.get(0).timeout()), LockTimeUtil.expire(infos.get(0).expire()));
+                LockTimeUtil.timeout(infos.get(0).properties()), LockTimeUtil.expire(infos.get(0).properties()));
         if (!acquired) {
             throw new IllegalStateException("Lock acquire timed out: " + identity);
         }

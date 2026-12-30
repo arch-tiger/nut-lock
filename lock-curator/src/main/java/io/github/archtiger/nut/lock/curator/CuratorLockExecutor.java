@@ -47,7 +47,7 @@ public class CuratorLockExecutor implements LockExecutor {
 
         boolean acquired;
         try {
-            acquired = lock.acquire(LockTimeUtil.timeout(infos.get(0).timeout()), LockConstant.TIME_UNIT);
+            acquired = lock.acquire(LockTimeUtil.timeout(infos.get(0).properties()), LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);

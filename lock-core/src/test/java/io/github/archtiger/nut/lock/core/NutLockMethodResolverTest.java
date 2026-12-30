@@ -85,16 +85,16 @@ class NutLockMethodResolverTest {
     void 注解时长覆盖全局默认值() throws NoSuchMethodException {
         Method method = method("customProperties", String.class);
         NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).get(0).timeout()).isEqualTo(500);
-        assertThat(requests.get(0).get(0).expire()).isEqualTo(1000);
+        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(500);
+        assertThat(requests.get(0).get(0).properties().expire()).isEqualTo(1000);
     }
 
     @Test
     void 缺省时长取全局默认时长() throws NoSuchMethodException {
         Method method = method("single", String.class);
         NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).get(0).timeout()).isEqualTo(DEFAULTS.timeout());
-        assertThat(requests.get(0).get(0).expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
+        assertThat(requests.get(0).get(0).properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
@@ -157,14 +157,14 @@ class NutLockMethodResolverTest {
     void timeout为负数时使用全局默认超时() throws NoSuchMethodException {
         Method method = method("negativeTimeout", String.class);
         NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).get(0).timeout()).isEqualTo(DEFAULTS.timeout());
+        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(DEFAULTS.timeout());
     }
 
     @Test
     void expire为负数时使用全局默认过期() throws NoSuchMethodException {
         Method method = method("negativeExpire", String.class);
         NutLockMethodResolver.resolve(formatter, executor, releaser,DEFAULTS, method, new Object[]{"o1"}).run(() -> "o1");
-        assertThat(requests.get(0).get(0).expire())
+        assertThat(requests.get(0).get(0).properties().expire())
                 .isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
@@ -173,8 +173,8 @@ class NutLockMethodResolverTest {
         Method method = method("single", String.class);
         NutLockMethodResolver.resolve(formatter, executor, releaser,new LockProperties(0, -1), method, new Object[]{"o1"})
                 .run(() -> "o1");
-        assertThat(requests.get(0).get(0).timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
-        assertThat(requests.get(0).get(0).expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
+        assertThat(requests.get(0).get(0).properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
+        assertThat(requests.get(0).get(0).properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
@@ -216,7 +216,7 @@ class NutLockMethodResolverTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("订单").namespace("order")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 
@@ -224,7 +224,7 @@ class NutLockMethodResolverTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("库存").namespace("sku")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 
@@ -232,7 +232,7 @@ class NutLockMethodResolverTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("未注册").namespace("unregistered")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 

@@ -2,7 +2,7 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
-import io.github.archtiger.nut.lock.core.spec.acquire.KeyCalculator;
+import io.github.archtiger.nut.lock.core.spec.acquire.KeyPartsCalculator;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
@@ -192,7 +192,7 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("自动注册").namespace("auto")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 
@@ -200,7 +200,7 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("手动注册").namespace("manual")
-                    .calculator(p -> List.of(p));
+                    .partsCalculator(p -> List.of(p));
         }
     }
 }
