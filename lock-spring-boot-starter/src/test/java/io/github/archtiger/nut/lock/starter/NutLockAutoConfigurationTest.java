@@ -183,12 +183,12 @@ class NutLockAutoConfigurationTest {
                 .withBean(CglibLockImpl.class, () -> proxy)
                 .run(context -> {
                     assertThat(LockDefinition.get(CglibLockImpl.class).instance()).isSameAs(proxy);
-                    assertThat(LockDefinition.parameterType(CglibLockImpl.class)).isEqualTo(String.class);
+                    assertThat(LockDefinition.getOrThrow(CglibLockImpl.class).parameterType()).isEqualTo(String.class);
                 });
     }
 
     @Test
-    void JDK代理带类型化接口时按接口注册并保留泛型() {
+    void JDK代理按目标实现类注册并保留泛型() {
         ProxyFactory factory = new ProxyFactory(new TypedLockImpl());
         factory.setInterfaces(TypedLockApi.class);
         factory.addAdvice(passthrough());
@@ -197,13 +197,13 @@ class NutLockAutoConfigurationTest {
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .withBean(TypedLockApi.class, () -> proxy)
                 .run(context -> {
-                    assertThat(LockDefinition.get(TypedLockApi.class).instance()).isSameAs(proxy);
-                    assertThat(LockDefinition.parameterType(TypedLockApi.class)).isEqualTo(String.class);
+                    assertThat(LockDefinition.get(TypedLockImpl.class).instance()).isSameAs(proxy);
+                    assertThat(LockDefinition.getOrThrow(TypedLockImpl.class).parameterType()).isEqualTo(String.class);
                 });
     }
 
     @Test
-    void JDK代理且无类型化接口时启动失败() {
+    void JDK代理实现裸接口时仍按目标实现类注册并保留泛型() {
         ProxyFactory factory = new ProxyFactory(new RawJdkLockImpl());
         factory.setInterfaces(LockDefinition.class);
         factory.addAdvice(passthrough());
@@ -211,9 +211,20 @@ class NutLockAutoConfigurationTest {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .withBean(LockDefinition.class, () -> proxy)
+                .run(context -> {
+                    assertThat(LockDefinition.get(RawJdkLockImpl.class).instance()).isSameAs(proxy);
+                    assertThat(LockDefinition.getOrThrow(RawJdkLockImpl.class).parameterType()).isEqualTo(String.class);
+                });
+    }
+
+    @Test
+    void 裸实现LockDefinition的Bean启动失败() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean(RawDeclarationLockDefinition.class, RawDeclarationLockDefinition::new)
                 .run(context -> assertThat(context.getStartupFailure())
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("Cannot register LockDefinition bean"));
+                        .hasMessageContaining("Cannot resolve LockDefinition parameter type"));
     }
 
     private static MethodInterceptor passthrough() {
@@ -269,6 +280,17 @@ class NutLockAutoConfigurationTest {
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("裸接口").namespace("raw")
                     .partsCalculator(p -> List.of(p))
+                    .build();
+        }
+    }
+
+    /** 未声明泛型实参的裸实现，用于验证声明类型泛型不可解析时启动失败。 */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    static final class RawDeclarationLockDefinition implements LockDefinition {
+        @Override
+        public LockSpec spec() {
+            return LockSpec.builder().description("裸实现").namespace("raw-declaration")
+                    .partsCalculator(p -> List.of(String.valueOf(p)))
                     .build();
         }
     }

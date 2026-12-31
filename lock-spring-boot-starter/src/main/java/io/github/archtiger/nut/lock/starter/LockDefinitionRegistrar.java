@@ -2,21 +2,17 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import org.jspecify.annotations.NonNull;
-import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 /**
  * 收集容器中所有 {@link LockDefinition} Bean 并注册到锁定义缓存，避免应用手动调用 {@link LockDefinition#register}。
  * <p>
- * 候选声明类型按目标实现类与代理实现的接口顺序尝试，要求实例可强转且锁参数泛型可解析；
- * 已手动注册过的类型由 {@link LockDefinition#register} 快路径直接复用，本注册器只对未注册的类型补登。
+ * 以 {@code AopUtils.getTargetClass} 取得的原始实现类（普通 Bean 为自身类，CGLIB 与 JDK 代理为目标实现类）
+ * 作为缓存 key，实例直接用容器内的 Bean。该类泛型不可解析时启动失败。
+ * 已手动注册过的类型由 {@link LockDefinition#register} 快路径直接复用。
  *
  * @author LiXin
  * @since 2026/12/29
@@ -31,37 +27,15 @@ public class LockDefinitionRegistrar implements SmartInitializingSingleton, Appl
     }
 
     @Override
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public void afterSingletonsInstantiated() {
-        Map<String, LockDefinition> beans = applicationContext.getBeansOfType(LockDefinition.class);
-        for (LockDefinition definition : beans.values()) {
-            boolean registered = false;
-            for (Class<?> candidate : candidates(definition)) {
-                if (!candidate.isInstance(definition)) {
-                    continue;
-                }
-                try {
-                    LockDefinition.register((Class) candidate, () -> definition);
-                    registered = true;
-                    break;
-                } catch (IllegalStateException e) {
-                    // 该声明类型的泛型不可解析，继续尝试下一个候选
-                }
-            }
-            if (!registered) {
-                throw new IllegalStateException("Cannot register LockDefinition bean: no declared type with resolvable parameter type: "
-                        + definition.getClass().getName());
-            }
-        }
+        applicationContext.getBeansOfType(LockDefinition.class).values()
+                .forEach(LockDefinitionRegistrar::register);
     }
 
-    /**
-     * 给出可作为缓存 key 的声明类型：目标实现类优先，其后为代理实现的业务接口。
-     */
-    private static List<Class<?>> candidates(LockDefinition<?> definition) {
-        List<Class<?>> result = new ArrayList<>();
-        result.add(AopUtils.getTargetClass(definition));
-        result.addAll(List.of(AopProxyUtils.proxiedUserInterfaces(definition)));
-        return result;
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void register(LockDefinition<?> definition) {
+        // 普通 Bean 为自身类，CGLIB 与 JDK 代理为目标实现类；业务按该原始类型引用锁定义。
+        Class<?> type = AopUtils.getTargetClass(definition);
+        LockDefinition.register((Class) type, () -> definition);
     }
 }

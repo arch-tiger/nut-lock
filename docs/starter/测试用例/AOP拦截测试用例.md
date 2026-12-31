@@ -2,7 +2,7 @@
 
 ## 一、测试对象与范围
 
-`NutLockAspect` 对 Spring 容器内 `@NutLock` 方法的自动拦截：锁计算产物组装、全局默认时长、注解层级查找（实现类/子类方法优先，接口与父类方法作为可覆盖的默认值）、异常传播、切面优先于事务通知执行；不涉及后端模块差异。
+`NutLockAspect` 对 Spring 容器内 `@NutLock` 方法的自动拦截：锁计算产物组装、全局默认时长、注解层级查找（实现类/子类方法优先，接口与父类方法作为可覆盖的默认值）、异常传播、切面优先于事务通知执行，以及注解解析空值 / 缺失路径的防御校验；不涉及后端模块差异。
 
 ## 二、用例清单
 
@@ -24,8 +24,15 @@
 | 14 | 多层继承回退父类 | 中间类与子类无注解，父类方法标注 `@NutLock(timeout=1000)` | `LockBundle.properties().timeout()` 为 `1000` | 多层继承回退父类方法注解 |
 | 15 | 形参名按声明方法解析（JDK 代理） | `spring.aop.proxy-target-class=false`，接口方法标注 `@NutLock(paramName="orderId")`，实现类同方法形参名为 `rawId` | 正常产出单锁信息，无 `Cannot find parameter` 异常 | 形参名基于声明注解的接口方法而非实现类方法 |
 | 16 | 父类注解优先于接口注解 | 当前类无注解，父类同签名方法标注 `StockLock`，接口同签名方法标注 `OrderLock` | 捕获的锁项 key 取父类注解的 StockLock | 父类链优先于接口 |
+| 17 | 异常切点强制命中未注解方法 | 自定义切点仅匹配无 `@NutLock` 的 `TargetService.unannotated()` | 抛 `IllegalStateException`，消息含 `Pointcut matched but @NutLock annotation not found`，业务方法未执行 | 切点强制命中未注解方法时直接抛出状态异常 |
+| 18 | 手工构造空方法调用 | `MethodInvocation.getMethod()` 返回 `null`，直接调用 `NutLockAspect.invoke` | 抛 `IllegalStateException`，消息为 `Method invocation method is null` | 空方法调用直接抛出状态异常 |
+| 19 | 无目标实例 | 直接调用 `invoke`，`getThis()` 为 `null`，方法为接口上标注 `@NutLock` 的方法 | 按方法自身注解解析并完成加锁，`LockItem.key()` 为 `order:xxh3摘要` | 无目标实例时按方法自身注解解析 |
+| 20 | 泛型桥接方法 | 泛型接口方法标注 `@NutLock`，实现类特化泛型实参 | 经泛型接口调用仍被拦截，锁项 key 取接口注解 | 泛型桥接方法仍可解析接口注解 |
+| 21 | 目标本身是 JDK 动态代理 | `spring.aop.proxy-target-class=false`，Bean 为手写 JDK 动态代理包装的实现类 | 仍被拦截并产出接口注解声明的锁项 | 目标为JDK动态代理时仍可解析接口注解 |
 
 ## 三、测试边界
 
 - `ApplicationContextRunner` 启动 `AopAutoConfiguration` 与 `NutLockAutoConfiguration` 最小上下文；以 `CapturingExecutor`（`InMemoryLockExecutor` 子类）与对应 `LockLayers` 作为 `@Primary` Bean 捕获 `LockBundle`，不 mock 内部协作对象。
+- 用例 17 注册 `NutLockAspect` 子类放大切点（仅匹配未注解方法）模拟切点与注解查找偏差；用例 18、19 以手写 `MethodInvocation` 替身直接调用 `NutLockAspect.invoke`，覆盖空方法与无目标实例分支。
+- 用例 7 以默认优先级（`Ordered.LOWEST_PRECEDENCE`）AspectJ 通知模拟 `@Transactional`，验证切面 `Ordered.LOWEST_PRECEDENCE - 1` 先于事务通知执行；切面顺序不扫描其他 Advisor，故无事务 order 相关用例。
 - 断言统一使用 AssertJ `assertThat` / `assertThatThrownBy`，每个测试方法只断言一个行为点；执行方式：`mvn test`。

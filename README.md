@@ -153,8 +153,8 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
         .run(() -> service.createOrder(cmd, orderLockParam));
 ```
 
-`defaults` 为全局默认 `LockProperties`（`timeout` / `expire` 为毫秒 `long`，`<= 0` 回退全局默认时长），注解 `timeout` /
-`expire` 大于 0 时覆盖对应默认值，否则回退全局默认时长；无返回值业务调用 `runWithoutResult`。
+`defaults` 为全局默认 `LockProperties`（`timeout` / `expire` 为毫秒 `long`），注解 `timeout` / `expire` 大于 0 时覆盖对应默认值，
+否则取 `defaults` 对应值，两者均 `<= 0` 时直接取框架默认时长（见核心规则的取值顺序）；无返回值业务调用 `runWithoutResult`。
 
 ### 5. 锁计算产物
 
@@ -166,7 +166,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
   `T` 固定。
 - `LockDefinition.spec()` 的实现方式与缓存策略由使用者自行决定，框架只按类型缓存 `LockDefinition` 实例，不干预 `spec()` 的实现。
 - `KeyPartsCalculator` 为纯函数，只读锁参数字段，返回单锁 key 片段；不查库、不调远程、不读 Spring 上下文；空列表、`null`、空片段视为配置错误。片段按原样以 NUL 字符（`\u0000`）拼接后压缩，框架不转义用户数据；片段自身含该分隔符时构造期报错。
-- `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的类型，`paramName` 必填，为对应方法入参的形参名（需
+- `definition` 必须是实现 `LockDefinition<T>` 且已通过 `LockDefinition.register` 注册的具体实现类（与注册 key 一致；starter 自动注册以目标实现类为 key，写接口或父类会在运行期报未注册），`paramName` 必填，为对应方法入参的形参名（需
   `-parameters`）或纯数字形参索引，类型可赋给 `T`；同一方法所有 `paramName` 同为形参名或同为纯数字索引，禁止混用；`value()`
   至少一项。
 - `timeout` / `expire` 为 0 或负数均走全局默认。
@@ -176,23 +176,22 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
 ## 核心规则
 
 - `@NutLock` 标注在方法上，运行期保留；`value()` 为 `@LockItem` 数组，声明顺序即锁获取顺序，一项为单锁、多项为联锁。使用 starter 时注解也可写在接口或父类方法上，从当前类沿继承链向上取第一个注解，子类/实现类注解整体覆盖接口与父类注解（见 [使用说明](docs/使用说明.md)）。
-- `@LockItem` 的 `definition` 指定实现 `LockDefinition` 的类型（含 namespace 与 key 计算规则），`paramName`
+- `@LockItem` 的 `definition` 指定实现 `LockDefinition` 的具体实现类（含 namespace 与 key 计算规则；与注册 key 一致，不写接口或父类），`paramName`
   指定锁参数对象的方法入参：写形参名（需开启 `-parameters`）或纯数字形参索引（如 `1`，不依赖编译形参名）；同一方法的所有
   `paramName` 必须同为形参名或同为纯数字索引，禁止混用。
-- `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；缺省 `0` 表示走全局默认，运行期按 `<= 0` 判定并回退全局默认时长。
-- `LockBundle`（`List<LockItem> items` + 最终 `LockProperties` + 整批 `planText`）是获取层产出、执行层消费的最小单元；`LockItem` 含后端实际 key 与单锁 `planText`；`planText` 在获取阶段一次生成，含锁规格描述、namespace、明文片段与实际 key，供异常与日志使用；`items` 至少一项，一项为单锁、多项为联锁（`isMultiLock()`）；`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时回退全局默认时长。
+- `timeout` 为获取锁超时时间，`expire` 为锁过期时间，单位毫秒；两者各自按「`@NutLock` 方法注解 > Spring 配置 `plant-zen.nut.lock.timeout` / `expire` > 框架默认」取值：注解 `> 0` 取注解，否则 Spring 配置 `> 0` 取配置，注解与配置均 `<= 0`（含缺省 `0`）直接取框架默认（`timeout` `3000`、`expire` `30000`），不抛异常。注解沿类层级就近整体覆盖（不逐属性合并），子类/实现类注解覆盖父类/接口注解；未声明的时长不继承上层注解，按上述顺序回落。
+- `LockBundle`（`List<LockItem> items` + 最终 `LockProperties` + 整批 `planText`）是获取层产出、执行层消费的最小单元；`LockItem` 含后端实际 key 与单锁 `planText`；`planText` 在获取阶段一次生成，含锁规格描述、namespace、明文片段与实际 key，供异常与日志使用；`items` 至少一项，一项为单锁、多项为联锁（`isMultiLock()`）；`LockIdentity.namespace` 非空白且不含 `/`（ZK 单段路径名约束），`parts` 非空列表、不含 `null`、空片段或 NUL 分隔符，非法值在构造期即报错；`LockProperties` 的 `timeout` / `expire` 为毫秒 `long`，`<= 0` 时回退框架默认兜底时长（`3000` / `30000`）。
 - 获取与执行两层 SPI 加框架自有 `DistributedLock`：获取层由 `LockKeyFormatter`（后端 key 格式化 SPI，内存、Redisson、Curator 各自提供实现）与 `NutLockCalculator`（单锁与联锁纯计算入口）承担；执行层 `LockExecutor` 消费 `LockBundle`（至少一项锁项，一项为单锁、多项为联锁）组装延迟加锁的 `DistributedLock`，调用 `DistributedLock.lock()` 时才真正加锁；`DistributedLock` 提供 `lock()` / `unlock()` / `isHeldByCurrentThread()` / `description()`，不继承 JDK `Lock` 或 `AutoCloseable`。`NutLockTemplate` 编排 `NutLockCalculator` 一次计算 → `executor.execute` → `lock()`，finally 调 `unlock()` 并捕获释放异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回 `LockRequest` 纯数据（按声明顺序的 `LockDefinitionBinding` 列表与属性），由调用方自行组装   `NutLockTemplate` 并以 `run` / `runWithoutResult` 加锁执行。锁定义缓存条目只通过 `LockDefinition.get()`
   / `getOrThrow()` 获取，实例由条目的 `instance()` 取得，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过
-  `LockDefinition.register(...)` 预注册，已注册的类型不被覆盖；同类型存在多个 Bean 时仅首个注册的实例生效，其余静默忽略。
+  `LockDefinition.register(...)` 预注册（以具体实现类本身为原始类型与缓存 key；类型泛型 `T` 不可解析抛 `IllegalStateException`），已注册的类型不被覆盖；同类型存在多个 Bean 时仅首个注册的实例生效，其余静默忽略。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
   `LockKeyFormatter` / `LockExecutor` 组件；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
   `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为
   Bean。`LockLayers`（封装当前后端 `LockKeyFormatter` 与 `LockExecutor`）注册为公开 Bean，业务侧注入后取 `formatter`
   传给 `NutLockCalculator` 纯计算锁信息，或自行组装 `NutLockTemplate` 编程式加锁。
 - `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` →
-  `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面默认优先于 `@Transactional`
-  ，锁覆盖事务提交，顺序可由 `plant-zen.nut.lock.order` 调整（默认 `Ordered.LOWEST_PRECEDENCE - 1`）。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
+  `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面顺序遵循 Spring 显式 Order 契约，固定取 `Ordered.LOWEST_PRECEDENCE - 1`（事务通知默认 `Ordered.LOWEST_PRECEDENCE`），保证锁先于事务执行并覆盖事务提交；不开放配置，也不运行期探测事务顺序。应用若显式调整事务通知顺序（如 `@EnableTransactionManagement(order = ...)`），须自行保证其不小于 `Ordered.LOWEST_PRECEDENCE`，否则锁会落入事务内。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。
 
 ## 设计取舍
 

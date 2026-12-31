@@ -29,7 +29,7 @@ public final class NutLockMethodResolver {
     /**
      * 按方法入参解析 {@link NutLock} / {@link Item}，校验注解声明并组装锁方案。
      *
-     * @param defaults 全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退全局常量
+     * @param defaults 全局默认锁属性，timeout 与 expire 单位为毫秒，{@code <= 0} 回退框架默认常量
      * @param method   声明 {@link NutLock} 的方法
      * @param args     方法实参，与形参顺序一致
      * @return 已收集锁项与最终属性的锁方案，由调用方自行组装 NutLockTemplate 执行
@@ -85,7 +85,8 @@ public final class NutLockMethodResolver {
     }
 
     /**
-     * 合并注解时长与全局默认值，注解值大于 0 时覆盖默认值，否则回退全局默认时长。
+     * 按「注解 > defaults > 框架默认常量」解析最终时长：注解 {@code > 0} 取注解，否则 defaults {@code > 0} 取 defaults，
+     * 两者均 {@code <= 0} 回退 {@code LockConstant.DEFAULT_TIMEOUT} / {@code LockConstant.DEFAULT_EXPIRE}。
      *
      * @param annotation 方法上的锁注解
      * @param defaults   全局默认锁属性

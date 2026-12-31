@@ -4,7 +4,8 @@ import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 
 /**
- * 锁超时与过期时长的内部默认值解析工具，时长单位统一为 {@link LockConstant#TIME_UNIT}。
+ * 锁超时与过期时长的框架兜底解析工具：仅对 {@code <= 0} 的值回退 {@link LockConstant} 默认常量，
+ * 与调用方传入的全局默认时长（如 Spring 配置）职责分开；时长单位统一为 {@link LockConstant#TIME_UNIT}。
  *
  * @author LiXin
  * @since 2026/12/29

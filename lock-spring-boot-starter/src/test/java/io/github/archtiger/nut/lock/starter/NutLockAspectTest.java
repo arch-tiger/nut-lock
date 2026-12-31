@@ -13,11 +13,15 @@ import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
+import org.aopalliance.intercept.MethodInvocation;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.Pointcut;
+import org.springframework.aop.support.StaticMethodMatcherPointcut;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -28,11 +32,15 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 
 import java.io.IOException;
+import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -237,6 +245,66 @@ class NutLockAspectTest {
                 });
     }
 
+    @Test
+    void 切点强制命中未注解方法时直接抛出状态异常() {
+        contextRunner.withUserConfiguration(ForcedMatchConfig.class)
+                .run(context -> {
+                    TargetService service = context.getBean(TargetService.class);
+                    assertThatThrownBy(service::unannotated)
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining("Pointcut matched but @NutLock annotation not found");
+                    assertThat(service.executed).isFalse();
+                });
+    }
+
+    @Test
+    void 空方法调用直接抛出状态异常() {
+        NutLockAspect aspect = new NutLockAspect(
+                new NutLockProperties(), new LockLayers(FORMATTER, new InMemoryLockExecutor()));
+        MethodInvocation invocation = new StubInvocation(null, null, new Object[0], () -> "ok");
+        assertThatThrownBy(() -> aspect.invoke(invocation))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Method invocation method is null");
+    }
+
+    @Test
+    void 无目标实例时按方法自身注解解析() throws NoSuchMethodException {
+        CapturingExecutor executor = new CapturingExecutor();
+        NutLockAspect aspect = new NutLockAspect(new NutLockProperties(), new LockLayers(FORMATTER, executor));
+        Method method = AnnotatedApi.class.getMethod("annotated", String.class);
+        MethodInvocation invocation = new StubInvocation(method, null, new Object[]{"o1"}, () -> "o1");
+        assertThat(aspect.invoke(invocation)).isEqualTo("o1");
+        assertThat(executor.bundles).singleElement()
+                .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
+                        .containsExactly(FORMATTER.format(ORDER)));
+    }
+
+    @Test
+    void 泛型桥接方法仍可解析接口注解() {
+        contextRunner.withBean(GenericApi.class, StringHandler::new)
+                .run(context -> {
+                    assertThat(context.getBean(GenericApi.class).handle("o1")).isEqualTo("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
+                            .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
+                                    .containsExactly(FORMATTER.format(ORDER)));
+                });
+    }
+
+    @Test
+    void 目标为JDK动态代理时仍可解析接口注解() {
+        contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
+                .withBean(AnnotatedApi.class, () -> (AnnotatedApi) Proxy.newProxyInstance(
+                        AnnotatedApi.class.getClassLoader(),
+                        new Class<?>[]{AnnotatedApi.class},
+                        (proxy, method, args) -> method.invoke(new AnnotatedApiImpl(), args)))
+                .run(context -> {
+                    assertThat(context.getBean(AnnotatedApi.class).annotated("o1")).isEqualTo("o1");
+                    assertThat(context.getBean(CapturingExecutor.class).bundles).singleElement()
+                            .satisfies(bundle -> assertThat(bundle.items().stream().map(LockItem::key).toList())
+                                    .containsExactly(FORMATTER.format(ORDER)));
+                });
+    }
+
     private static CompletableFuture<Boolean> tryAcquireAsync(LockExecutor executor, LockIdentity identity) {
         return CompletableFuture.supplyAsync(() -> {
             String key = FORMATTER.format(identity);
@@ -351,6 +419,88 @@ class NutLockAspectTest {
         @NutLock({@Item(definition = OrderLock.class, paramName = "orderId")})
         String withTx(String orderId) {
             return orderId;
+        }
+
+        String unannotated() {
+            executed = true;
+            return "plain";
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ForcedMatchConfig {
+        @Bean
+        NutLockAspect forcedMatchAspect(NutLockProperties properties, LockLayers layers) {
+            return new ForcedMatchAspect(properties, layers);
+        }
+    }
+
+    /** 异常配置：切点放大到匹配未注解方法，验证注解缺失时必然失败而非静默放行。 */
+    static class ForcedMatchAspect extends NutLockAspect {
+        ForcedMatchAspect(NutLockProperties properties, LockLayers layers) {
+            super(properties, layers);
+        }
+
+        @Override
+        @NonNull
+        public Pointcut getPointcut() {
+            return new StaticMethodMatcherPointcut() {
+                @Override
+                public boolean matches(@NonNull Method method, @NonNull Class<?> targetClass) {
+                    return "unannotated".equals(method.getName());
+                }
+            };
+        }
+    }
+
+    private static final class StubInvocation implements MethodInvocation {
+        private final Method method;
+        private final Object target;
+        private final Object[] arguments;
+        private final Supplier<Object> proceed;
+
+        StubInvocation(Method method, Object target, Object[] arguments, Supplier<Object> proceed) {
+            this.method = method;
+            this.target = target;
+            this.arguments = arguments;
+            this.proceed = proceed;
+        }
+
+        @Override
+        public Method getMethod() {
+            return method;
+        }
+
+        @Override
+        public Object[] getArguments() {
+            return arguments;
+        }
+
+        @Override
+        public Object proceed() {
+            return proceed.get();
+        }
+
+        @Override
+        public Object getThis() {
+            return target;
+        }
+
+        @Override
+        public AccessibleObject getStaticPart() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    interface GenericApi<T> {
+        @NutLock({@Item(definition = OrderLock.class, paramName = "value")})
+        String handle(T value);
+    }
+
+    static class StringHandler implements GenericApi<String> {
+        @Override
+        public String handle(String value) {
+            return value;
         }
     }
 

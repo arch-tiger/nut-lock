@@ -3,6 +3,7 @@ package io.github.archtiger.nut.lock.core;
 import io.github.archtiger.nut.lock.core.internal.utils.LockTimeUtil;
 import io.github.archtiger.nut.lock.core.model.*;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
+import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinitionEntry;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockKeyFormatter;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 
@@ -143,13 +144,14 @@ public final class NutLockCalculator {
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         private LockItem calculateItem(LockDefinitionBinding<?> binding) {
-            Class<?> expectedType = LockDefinition.parameterType(binding.definitionType());
+            LockDefinitionEntry entry = LockDefinition.getOrThrow(binding.definitionType());
+            Class<?> expectedType = entry.parameterType();
             Object param = binding.param();
             if (!expectedType.isInstance(param)) {
                 throw new IllegalArgumentException("Lock param type mismatch: expected " + expectedType.getName()
                         + " but got " + param.getClass().getName());
             }
-            LockSpec spec = LockDefinition.getOrThrow(binding.definitionType()).instance().spec();
+            LockSpec spec = entry.instance().spec();
             List<String> parts = spec.partsCalculator().calculate(param);
             LockIdentity identity = LockIdentity.builder()
                     .namespace(spec.namespace())
