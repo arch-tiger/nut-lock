@@ -2,45 +2,39 @@ package io.github.archtiger.nut.lock.curator;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.spec.AbstractDistributedLock;
-import org.apache.curator.framework.CuratorFramework;
 import org.apache.curator.framework.recipes.locks.InterProcessLock;
 import org.apache.curator.framework.recipes.locks.InterProcessMultiLock;
 import org.apache.curator.framework.recipes.locks.InterProcessMutex;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Curator 分布式锁：lock 时获取单锁或联锁，unlock 时校验全部持有后逆序释放、忽略单把失败。
+ * <p>
+ * mutex 实例由 {@link CuratorLockExecutor} 按路径复用，此处不再新建，保证同线程重入计数连续。
  *
  * @author LiXin
  * @since 2026/12/30
  */
 final class CuratorDistributedLock extends AbstractDistributedLock {
 
-    private final CuratorFramework client;
-    private final List<String> keys;
+    private final List<InterProcessMutex> mutexes;
+    private final List<InterProcessLock> locks;
     private final long waitMillis;
     private volatile InterProcessLock delegate;
-    private volatile List<InterProcessMutex> mutexes;
 
-    CuratorDistributedLock(CuratorFramework client, List<String> keys, long waitMillis, String description) {
+    CuratorDistributedLock(List<InterProcessMutex> mutexes, long waitMillis, String description) {
         super(description);
-        this.client = client;
-        this.keys = keys;
+        this.mutexes = List.copyOf(mutexes);
+        this.locks = List.copyOf(mutexes);
         this.waitMillis = waitMillis;
     }
 
     @Override
     public synchronized void lock() {
-        List<InterProcessMutex> created = new ArrayList<>();
-        List<InterProcessLock> locks = new ArrayList<>();
-        for (String key : keys) {
-            InterProcessMutex mutex = new InterProcessMutex(client, key);
-            created.add(mutex);
-            locks.add(mutex);
-        }
-        InterProcessLock lock = locks.size() == 1 ? locks.get(0) : new InterProcessMultiLock(locks);
+        InterProcessLock lock = locks.size() == 1
+                ? locks.get(0)
+                : new InterProcessMultiLock(locks);
         boolean acquired;
         try {
             acquired = lock.acquire(waitMillis, LockConstant.TIME_UNIT);
@@ -54,7 +48,6 @@ final class CuratorDistributedLock extends AbstractDistributedLock {
             throw new IllegalStateException("Lock acquire timed out: " + description());
         }
         this.delegate = lock;
-        this.mutexes = List.copyOf(created);
     }
 
     @Override
