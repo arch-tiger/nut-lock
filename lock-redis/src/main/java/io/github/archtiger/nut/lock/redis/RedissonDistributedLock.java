@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.redisson;
+package io.github.archtiger.nut.lock.redis;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.spec.AbstractDistributedLock;
@@ -31,7 +31,7 @@ final class RedissonDistributedLock extends AbstractDistributedLock {
     }
 
     @Override
-    public synchronized void lock() {
+    public void lock() {
         RLock[] delegates = keys.stream().map(client::getLock).toArray(RLock[]::new);
         RLock lock = delegates.length > 1 ? client.getMultiLock(delegates) : delegates[0];
         if (!tryAcquire(lock, waitMillis, leaseMillis)) {

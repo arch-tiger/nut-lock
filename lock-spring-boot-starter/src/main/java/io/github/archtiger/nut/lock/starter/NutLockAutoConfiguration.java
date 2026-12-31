@@ -2,10 +2,10 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
-import io.github.archtiger.nut.lock.curator.CuratorKeyFormatter;
-import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
-import io.github.archtiger.nut.lock.redisson.RedissonKeyFormatter;
-import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
+import io.github.archtiger.nut.lock.zookeeper.CuratorKeyFormatter;
+import io.github.archtiger.nut.lock.zookeeper.CuratorLockExecutor;
+import io.github.archtiger.nut.lock.redis.RedissonKeyFormatter;
+import io.github.archtiger.nut.lock.redis.RedissonLockExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.curator.framework.CuratorFramework;
 import org.redisson.api.RedissonClient;
@@ -34,8 +34,8 @@ import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
 @EnableConfigurationProperties(NutLockProperties.class)
 public class NutLockAutoConfiguration {
 
-    private static final String REDISSON_EXECUTOR_CLASS = "io.github.archtiger.nut.lock.redisson.RedissonLockExecutor";
-    private static final String CURATOR_EXECUTOR_CLASS = "io.github.archtiger.nut.lock.curator.CuratorLockExecutor";
+    private static final String REDISSON_EXECUTOR_CLASS = "io.github.archtiger.nut.lock.redis.RedissonLockExecutor";
+    private static final String CURATOR_EXECUTOR_CLASS = "io.github.archtiger.nut.lock.zookeeper.CuratorLockExecutor";
 
     /**
      * 校验 backend 取值与后端模块是否就绪，缺失时快速失败并给出模块名。
@@ -43,8 +43,8 @@ public class NutLockAutoConfiguration {
     public NutLockAutoConfiguration(NutLockProperties properties) {
         String backend = properties.getBackend();
         switch (backend == null ? "" : backend) {
-            case BACKEND_REDIS -> requireModule(backend, REDISSON_EXECUTOR_CLASS, "lock-redisson");
-            case BACKEND_ZOOKEEPER -> requireModule(backend, CURATOR_EXECUTOR_CLASS, "lock-curator");
+            case BACKEND_REDIS -> requireModule(backend, REDISSON_EXECUTOR_CLASS, "lock-redis");
+            case BACKEND_ZOOKEEPER -> requireModule(backend, CURATOR_EXECUTOR_CLASS, "lock-zookeeper");
             case BACKEND_MEMORY -> {
             }
             default ->

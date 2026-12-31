@@ -18,6 +18,6 @@ module io.github.archtiger.nut.lock.core {
     exports io.github.archtiger.nut.lock.core.spec.execute;
 
     exports io.github.archtiger.nut.lock.core.internal.utils
-            to io.github.archtiger.nut.lock.redisson,
-               io.github.archtiger.nut.lock.curator;
+            to io.github.archtiger.nut.lock.redis,
+               io.github.archtiger.nut.lock.zookeeper;
 }

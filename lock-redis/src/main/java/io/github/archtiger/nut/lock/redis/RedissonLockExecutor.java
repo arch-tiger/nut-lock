@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.redisson;
+package io.github.archtiger.nut.lock.redis;
 
 import io.github.archtiger.nut.lock.core.model.LockBundle;
 import io.github.archtiger.nut.lock.core.model.LockItem;

@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.curator;
+package io.github.archtiger.nut.lock.zookeeper;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.model.LockIdentity;

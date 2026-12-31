@@ -14,8 +14,8 @@
 ```text
 nut-lock
 ├── lock-core                 # 注解、模型、SPI、内存锁实现
-├── lock-redisson             # 依赖 core + redisson
-├── lock-curator              # 依赖 core + curator-framework
+├── lock-redis                # 依赖 core + redisson
+├── lock-zookeeper            # 依赖 core + curator-framework
 └── lock-spring-boot-starter  # 可选，自动装配
 ```
 
@@ -171,7 +171,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
   至少一项。
 - `timeout` / `expire` 为 0 或负数均走全局默认。
 
-后端实现见 `lock-redisson` 与 `lock-curator`，`lock-spring-boot-starter` 按配置装配获取层与执行层组件。
+后端实现见 `lock-redis` 与 `lock-zookeeper`，`lock-spring-boot-starter` 按配置装配获取层与执行层组件。
 
 ## 核心规则
 

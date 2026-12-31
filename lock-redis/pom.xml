@@ -6,9 +6,9 @@
         <artifactId>nut-lock</artifactId>
         <version>1.0-SNAPSHOT</version>
     </parent>
-    <artifactId>lock-curator</artifactId>
-    <name>Nut Lock Curator</name>
-    <description>Curator backend: acquires locks via InterProcessMutex / InterProcessMultiLock.</description>
+    <artifactId>lock-redis</artifactId>
+    <name>Nut Lock Redis</name>
+    <description>Redisson backend: acquires locks via RLock / RedissonMultiLock.</description>
 
     <dependencies>
         <dependency>
@@ -16,10 +16,10 @@
             <artifactId>lock-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Curator 锁配方：由 lock-curator 传递（curator-framework 随之引入），starter 借此编译期引用并供应用按需引入 -->
+        <!-- Redisson 核心 API：由 lock-redis 传递，starter 借此编译期引用并供应用按需引入 -->
         <dependency>
-            <groupId>org.apache.curator</groupId>
-            <artifactId>curator-recipes</artifactId>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson</artifactId>
         </dependency>
     </dependencies>
 </project>

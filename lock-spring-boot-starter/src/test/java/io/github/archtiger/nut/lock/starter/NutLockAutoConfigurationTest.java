@@ -2,11 +2,10 @@ package io.github.archtiger.nut.lock.starter;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
-import io.github.archtiger.nut.lock.core.spec.acquire.KeyPartsCalculator;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
-import io.github.archtiger.nut.lock.curator.CuratorLockExecutor;
-import io.github.archtiger.nut.lock.redisson.RedissonLockExecutor;
+import io.github.archtiger.nut.lock.zookeeper.CuratorLockExecutor;
+import io.github.archtiger.nut.lock.redis.RedissonLockExecutor;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.apache.curator.framework.CuratorFramework;
 import org.junit.jupiter.api.Test;
@@ -34,23 +33,23 @@ class NutLockAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(NutLockAutoConfiguration.class));
 
     @Test
-    void 选择redis但缺少lockRedisson模块时启动失败并提示依赖() {
+    void 选择redis但缺少lockRedis模块时启动失败并提示依赖() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withClassLoader(new FilteredClassLoader(RedissonLockExecutor.class))
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("lock-redisson"));
+                        .hasMessageContaining("lock-redis"));
     }
 
     @Test
-    void 选择zookeeper但缺少lockCurator模块时启动失败并提示依赖() {
+    void 选择zookeeper但缺少lockZookeeper模块时启动失败并提示依赖() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .withClassLoader(new FilteredClassLoader(CuratorLockExecutor.class))
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("lock-curator"));
+                        .hasMessageContaining("lock-zookeeper"));
     }
 
     @Test

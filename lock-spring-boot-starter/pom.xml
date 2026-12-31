@@ -19,13 +19,13 @@
         <!-- 后端模块可选：由应用按需引入，所选 backend 模块缺失时启动报错；客户端 API 由这两个模块传递 -->
         <dependency>
             <groupId>io.github.arch-tiger</groupId>
-            <artifactId>lock-redisson</artifactId>
+            <artifactId>lock-redis</artifactId>
             <version>${project.version}</version>
             <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>io.github.arch-tiger</groupId>
-            <artifactId>lock-curator</artifactId>
+            <artifactId>lock-zookeeper</artifactId>
             <version>${project.version}</version>
             <optional>true</optional>
         </dependency>

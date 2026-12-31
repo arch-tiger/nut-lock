@@ -30,12 +30,12 @@ final class InMemoryDistributedLock extends AbstractDistributedLock {
     }
 
     @Override
-    public synchronized void lock() {
+    public void lock() {
         held = acquireAction.get();
     }
 
     @Override
-    public synchronized void unlock() {
+    public void unlock() {
         List<Lease> current = held;
         if (current == null || executor.release(current) != current.size()) {
             throw new IllegalMonitorStateException("Lock is not held by current thread: " + description());

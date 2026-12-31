@@ -36,8 +36,8 @@
 
     <modules>
         <module>lock-core</module>
-        <module>lock-redisson</module>
-        <module>lock-curator</module>
+        <module>lock-redis</module>
+        <module>lock-zookeeper</module>
         <module>lock-spring-boot-starter</module>
     </modules>
 
@@ -110,13 +110,13 @@
                 <artifactId>spring-boot-autoconfigure</artifactId>
                 <version>${spring-boot.version}</version>
             </dependency>
-            <!-- Redisson 核心包基线版本：随 lock-redisson 传递，调用方可通过自身 dependencyManagement 覆盖 -->
+            <!-- Redisson 核心包基线版本：随 lock-redis 传递，调用方可通过自身 dependencyManagement 覆盖 -->
             <dependency>
                 <groupId>org.redisson</groupId>
                 <artifactId>redisson</artifactId>
                 <version>${redisson.version}</version>
             </dependency>
-            <!-- Curator 锁配方基线版本：随 lock-curator 传递，调用方可通过自身 dependencyManagement 覆盖 -->
+            <!-- Curator 锁配方基线版本：随 lock-zookeeper 传递，调用方可通过自身 dependencyManagement 覆盖 -->
             <dependency>
                 <groupId>org.apache.curator</groupId>
                 <artifactId>curator-recipes</artifactId>
