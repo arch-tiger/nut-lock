@@ -32,7 +32,7 @@
 
 ## 三、测试边界
 
-- `ApplicationContextRunner` 启动 `AopAutoConfiguration` 与 `NutLockAutoConfiguration` 最小上下文；以 `CapturingExecutor`（`InMemoryLockExecutor` 子类）与对应 `LockLayers` 作为 `@Primary` Bean 捕获 `LockBundle`，不 mock 内部协作对象。
+- `ApplicationContextRunner` 启动 `AopAutoConfiguration` 与 `NutLockAutoConfiguration` 最小上下文；以 `CapturingExecutor`（`InMemoryLockExecutor` 子类）与对应 `NutLockComponents` 作为 `@Primary` Bean 捕获 `LockBundle`，不 mock 内部协作对象。
 - 用例 17 注册 `NutLockAspect` 子类放大切点（仅匹配未注解方法）模拟切点与注解查找偏差；用例 18、19 以手写 `MethodInvocation` 替身直接调用 `NutLockAspect.invoke`，覆盖空方法与无目标实例分支。
 - 用例 7 以默认优先级（`Ordered.LOWEST_PRECEDENCE`）AspectJ 通知模拟 `@Transactional`，验证切面 `Ordered.LOWEST_PRECEDENCE - 1` 先于事务通知执行；切面顺序不扫描其他 Advisor，故无事务 order 相关用例。
 - 断言统一使用 AssertJ `assertThat` / `assertThatThrownBy`，每个测试方法只断言一个行为点；执行方式：`mvn test`。

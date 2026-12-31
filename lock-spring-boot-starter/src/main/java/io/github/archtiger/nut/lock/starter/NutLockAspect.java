@@ -54,11 +54,11 @@ public class NutLockAspect extends AbstractPointcutAdvisor implements MethodInte
     };
 
     private final NutLockProperties properties;
-    private final LockLayers layers;
+    private final NutLockComponents components;
 
-    public NutLockAspect(NutLockProperties properties, LockLayers layers) {
+    public NutLockAspect(NutLockProperties properties, NutLockComponents components) {
         this.properties = properties;
-        this.layers = layers;
+        this.components = components;
         // 显式 Order：值越小越靠外，略高于默认优先级事务通知（Ordered.LOWEST_PRECEDENCE）。
         setOrder(Ordered.LOWEST_PRECEDENCE - 1);
     }
@@ -150,8 +150,8 @@ public class NutLockAspect extends AbstractPointcutAdvisor implements MethodInte
 
     private NutLockTemplate.Builder assemble(LockRequest request) {
         NutLockTemplate.DefineStep defineStep = NutLockTemplate.begin()
-                .formatter(layers.formatter())
-                .executor(layers.executor());
+                .formatter(components.formatter())
+                .executor(components.executor());
         for (LockDefinitionBinding<?> binding : request.bindings()) {
             defineStep = defineStep.define(binding);
         }

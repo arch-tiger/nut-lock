@@ -5,14 +5,14 @@
 ## 一、职责边界
 
 - starter 只做后端条件装配、模块缺失校验、`LockDefinition` Bean 自动注册与 `@NutLock` AOP 拦截，不持有业务状态，不注册 `NutLockTemplate`。
-- 编程式加锁的入口为 `NutLockTemplate.begin().formatter(formatter).executor(executor)`：`LockLayers` 注册为公开 Bean，业务侧注入后取 `formatter` / `executor` 直接组装，取 `formatter` 也可传给 `NutLockCalculator` 做纯计算；不再额外注册 `NutLockOperations` 快捷入口。
+- 编程式加锁的入口为 `NutLockTemplate.begin().formatter(formatter).executor(executor)`：`NutLockComponents` 注册为公开 Bean，业务侧注入后取 `formatter` / `executor` 直接组装，取 `formatter` 也可传给 `NutLockCalculator` 做纯计算；不再额外注册 `NutLockOperations` 快捷入口。
 - 后端模块 `lock-redisson`、`lock-curator` 以 `optional` 依赖引入，由应用按需添加；客户端 API 由后端模块传递，starter 不直接依赖第三方客户端库。
 
 ## 二、装配方式
 
 - `NutLockProperties` 绑定 `plant-zen.nut.lock.backend`、`timeout`、`expire`；校验与条件装配共用该前缀。
 - `NutLockAutoConfiguration` 构造器校验 backend 取值与所选后端模块是否就绪，模块存在性按 `ClassUtils.getDefaultClassLoader()` 判定。
-- `LockLayers`（含 `LockKeyFormatter` / `LockExecutor`）由嵌套配置类按 `@ConditionalOnClass` 与 `@ConditionalOnProperty` 装配，格式化器由当前后端提供（如 `RedissonKeyFormatter`）；客户端在 `@Bean` 方法内通过 `ApplicationContext#getBean` 获取，避免库代码对应用侧 Bean 的静态注入告警，也不依赖 `@ConditionalOnBean` 的自动配置顺序；缺失时转成带 backend 与客户端类名的 `IllegalStateException`。
+- `NutLockComponents`（含 `LockKeyFormatter` / `LockExecutor`）由嵌套配置类按 `@ConditionalOnClass` 与 `@ConditionalOnProperty` 装配，格式化器由当前后端提供（如 `RedissonKeyFormatter`）；客户端在 `@Bean` 方法内通过 `ApplicationContext#getBean` 获取，避免库代码对应用侧 Bean 的静态注入告警，也不依赖 `@ConditionalOnBean` 的自动配置顺序；缺失时转成带 backend 与客户端类名的 `IllegalStateException`。
 - `LockDefinitionRegistrar` 实现 `SmartInitializingSingleton`，在所有单例 Bean 实例化完成后通过 `getBeansOfType(LockDefinition.class)` 收集全部锁定义 Bean，以 `AopUtils.getTargetClass` 取得的原始实现类（普通 Bean 为自身类，CGLIB 与 JDK 代理为目标实现类）作为缓存 key，实例直接用容器内 Bean 经 `LockDefinition.register(type, supplier)` 写入缓存；不做运行期 `type.cast`，条目实例以 `LockDefinition` 接口暴露，类型泛型不可解析时启动失败；重复类型由 `register` 快路径直接返回既有实例，不调用工厂、不抛错、不告警。
 
 ## 三、AOP 拦截

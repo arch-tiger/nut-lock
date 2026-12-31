@@ -188,7 +188,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
   `LockKeyFormatter` / `LockExecutor` 组件；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
   `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为
-  Bean。`LockLayers`（封装当前后端 `LockKeyFormatter` 与 `LockExecutor`）注册为公开 Bean，业务侧注入后取 `formatter`
+  Bean。`NutLockComponents`（封装当前后端 `LockKeyFormatter` 与 `LockExecutor`）注册为公开 Bean，业务侧注入后取 `formatter`
   传给 `NutLockCalculator` 纯计算锁信息，或自行组装 `NutLockTemplate` 编程式加锁。
 - `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` →
   `NutLockTemplate` 执行，全局默认时长取 `plant-zen.nut.lock.timeout` / `expire`；切面顺序遵循 Spring 显式 Order 契约，固定取 `Ordered.LOWEST_PRECEDENCE - 1`（事务通知默认 `Ordered.LOWEST_PRECEDENCE`），保证锁先于事务执行并覆盖事务提交；不开放配置，也不运行期探测事务顺序。应用若显式调整事务通知顺序（如 `@EnableTransactionManagement(order = ...)`），须自行保证其不小于 `Ordered.LOWEST_PRECEDENCE`，否则锁会落入事务内。非 Spring 环境仍可显式调用 `NutLockMethodResolver.resolve(...)`。

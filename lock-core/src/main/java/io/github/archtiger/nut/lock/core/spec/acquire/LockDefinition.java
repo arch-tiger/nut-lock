@@ -38,7 +38,7 @@ public interface LockDefinition<T> {
      */
     static LockDefinitionEntry getOrThrow(Class<?> type) {
         Objects.requireNonNull(type, "type must not be null");
-        LockDefinitionEntry entry = get(type);
+        LockDefinitionEntry entry = LockDefinitionCache.get(type);
         if (entry == null) {
             throw new IllegalStateException("LockDefinition is not registered: " + type.getName());
         }

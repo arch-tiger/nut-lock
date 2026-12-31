@@ -23,7 +23,7 @@ import org.springframework.util.ClassUtils;
 import static io.github.archtiger.nut.lock.starter.NutLockProperties.*;
 
 /**
- * 根据 plant-zen.nut.lock.backend 条件装配 LockLayers Bean；所选后端模块或客户端 Bean 缺失时启动报错提示依赖。
+ * 根据 plant-zen.nut.lock.backend 条件装配 NutLockComponents Bean；所选后端模块或客户端 Bean 缺失时启动报错提示依赖。
  * 客户端通过 {@link ApplicationContext} 获取，避免库代码对应用侧 Bean 的静态注入告警。
  *
  * @author LiXin
@@ -94,9 +94,9 @@ public class NutLockAutoConfiguration {
     static class RedisConfiguration {
 
         @Bean
-        LockLayers redisLockLayers(ApplicationContext context) {
+        NutLockComponents redisNutLockComponents(ApplicationContext context) {
             RedissonClient client = requireClientBean(context, RedissonClient.class, BACKEND_REDIS);
-            return new LockLayers(new RedissonKeyFormatter(),
+            return new NutLockComponents(new RedissonKeyFormatter(),
                     new RedissonLockExecutor(client));
         }
     }
@@ -113,15 +113,15 @@ public class NutLockAutoConfiguration {
     static class CuratorConfiguration {
 
         @Bean
-        LockLayers curatorLockLayers(ApplicationContext context) {
+        NutLockComponents curatorNutLockComponents(ApplicationContext context) {
             CuratorFramework client = requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER);
-            return new LockLayers(new CuratorKeyFormatter(),
+            return new NutLockComponents(new CuratorKeyFormatter(),
                     new CuratorLockExecutor(client));
         }
     }
 
     /**
-     * 内存后端条件装配：backend=memory 时提供进程内两层组件。
+     * 内存后端条件装配：backend=memory 时提供进程内后端组件。
      *
      * @author LiXin
      * @since 2026/12/28
@@ -132,8 +132,8 @@ public class NutLockAutoConfiguration {
     static class MemoryConfiguration {
 
         @Bean
-        LockLayers memoryLockLayers() {
-            return new LockLayers(new InMemoryKeyFormatter(),
+        NutLockComponents memoryNutLockComponents() {
+            return new NutLockComponents(new InMemoryKeyFormatter(),
                     new InMemoryLockExecutor());
         }
     }
@@ -149,8 +149,8 @@ public class NutLockAutoConfiguration {
     static class AopConfiguration {
 
         @Bean
-        NutLockAspect nutLockAspect(NutLockProperties properties, LockLayers layers) {
-            return new NutLockAspect(properties, layers);
+        NutLockAspect nutLockAspect(NutLockProperties properties, NutLockComponents components) {
+            return new NutLockAspect(properties, components);
         }
     }
 }

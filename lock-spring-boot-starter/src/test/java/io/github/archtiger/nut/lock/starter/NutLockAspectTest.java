@@ -119,7 +119,7 @@ class NutLockAspectTest {
             assertThatThrownBy(() -> service.throwsChecked("o1"))
                     .isInstanceOf(IOException.class)
                     .hasMessage("boom");
-            assertThat(tryAcquireAsync(context.getBean(LockLayers.class).executor(), ORDER).get(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(tryAcquireAsync(context.getBean(NutLockComponents.class).executor(), ORDER).get(2, TimeUnit.SECONDS)).isTrue();
         });
     }
 
@@ -260,7 +260,7 @@ class NutLockAspectTest {
     @Test
     void 空方法调用直接抛出状态异常() {
         NutLockAspect aspect = new NutLockAspect(
-                new NutLockProperties(), new LockLayers(FORMATTER, new InMemoryLockExecutor()));
+                new NutLockProperties(), new NutLockComponents(FORMATTER, new InMemoryLockExecutor()));
         MethodInvocation invocation = new StubInvocation(null, null, new Object[0], () -> "ok");
         assertThatThrownBy(() -> aspect.invoke(invocation))
                 .isInstanceOf(IllegalStateException.class)
@@ -270,7 +270,7 @@ class NutLockAspectTest {
     @Test
     void 无目标实例时按方法自身注解解析() throws NoSuchMethodException {
         CapturingExecutor executor = new CapturingExecutor();
-        NutLockAspect aspect = new NutLockAspect(new NutLockProperties(), new LockLayers(FORMATTER, executor));
+        NutLockAspect aspect = new NutLockAspect(new NutLockProperties(), new NutLockComponents(FORMATTER, executor));
         Method method = AnnotatedApi.class.getMethod("annotated", String.class);
         MethodInvocation invocation = new StubInvocation(method, null, new Object[]{"o1"}, () -> "o1");
         assertThat(aspect.invoke(invocation)).isEqualTo("o1");
@@ -335,8 +335,8 @@ class NutLockAspectTest {
 
         @Bean
         @Primary
-        LockLayers capturingLayers(CapturingExecutor executor) {
-            return new LockLayers(FORMATTER, executor);
+        NutLockComponents capturingLayers(CapturingExecutor executor) {
+            return new NutLockComponents(FORMATTER, executor);
         }
 
         @Bean
@@ -345,8 +345,8 @@ class NutLockAspectTest {
         }
 
         @Bean
-        TransactionAspect transactionAspect(LockLayers layers) {
-            return new TransactionAspect(layers);
+        TransactionAspect transactionAspect(NutLockComponents components) {
+            return new TransactionAspect(components);
         }
     }
 
@@ -365,16 +365,16 @@ class NutLockAspectTest {
     static class TransactionAspect {
         static volatile boolean lockHeldDuringTransaction;
 
-        private final LockLayers layers;
+        private final NutLockComponents components;
 
-        TransactionAspect(LockLayers layers) {
-            this.layers = layers;
+        TransactionAspect(NutLockComponents components) {
+            this.components = components;
         }
 
         @Around("execution(* io.github.archtiger.nut.lock.starter.NutLockAspectTest.TargetService.withTx(..))")
         public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
             try {
-                lockHeldDuringTransaction = !tryAcquireAsync(layers.executor(), ORDER)
+                lockHeldDuringTransaction = !tryAcquireAsync(components.executor(), ORDER)
                         .get(2, TimeUnit.SECONDS);
             } catch (ExecutionException e) {
                 lockHeldDuringTransaction = true;
@@ -430,15 +430,15 @@ class NutLockAspectTest {
     @Configuration(proxyBeanMethods = false)
     static class ForcedMatchConfig {
         @Bean
-        NutLockAspect forcedMatchAspect(NutLockProperties properties, LockLayers layers) {
-            return new ForcedMatchAspect(properties, layers);
+        NutLockAspect forcedMatchAspect(NutLockProperties properties, NutLockComponents components) {
+            return new ForcedMatchAspect(properties, components);
         }
     }
 
     /** 异常配置：切点放大到匹配未注解方法，验证注解缺失时必然失败而非静默放行。 */
     static class ForcedMatchAspect extends NutLockAspect {
-        ForcedMatchAspect(NutLockProperties properties, LockLayers layers) {
-            super(properties, layers);
+        ForcedMatchAspect(NutLockProperties properties, NutLockComponents components) {
+            super(properties, components);
         }
 
         @Override

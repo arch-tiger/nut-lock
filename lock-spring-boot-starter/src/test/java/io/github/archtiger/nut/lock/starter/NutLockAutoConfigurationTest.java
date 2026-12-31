@@ -76,7 +76,7 @@ class NutLockAutoConfigurationTest {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
-                .run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).executor())
                         .isInstanceOf(RedissonLockExecutor.class));
     }
 
@@ -93,13 +93,13 @@ class NutLockAutoConfigurationTest {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .withBean(CuratorFramework.class, () -> stub(CuratorFramework.class))
-                .run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).executor())
                         .isInstanceOf(CuratorLockExecutor.class));
     }
 
     @Test
     void 未配置backend时默认装配内存锁() {
-        contextRunner.run(context -> assertThat(context.getBean(LockLayers.class).executor())
+        contextRunner.run(context -> assertThat(context.getBean(NutLockComponents.class).executor())
                 .isInstanceOf(InMemoryLockExecutor.class));
     }
 
@@ -107,7 +107,7 @@ class NutLockAutoConfigurationTest {
     void 选择memory时注册内存两层组件() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
-                .run(context -> assertThat(context.getBean(LockLayers.class).executor())
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).executor())
                         .isInstanceOf(InMemoryLockExecutor.class));
     }
 
