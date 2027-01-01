@@ -4,29 +4,27 @@ import io.github.archtiger.nut.lock.core.constant.LockConstant;
 import io.github.archtiger.nut.lock.core.spec.AbstractDistributedLock;
 import org.apache.curator.framework.recipes.locks.InterProcessLock;
 import org.apache.curator.framework.recipes.locks.InterProcessMultiLock;
-import org.apache.curator.framework.recipes.locks.InterProcessMutex;
 
 import java.util.List;
 
 /**
  * Curator 分布式锁：lock 时获取单锁或联锁，unlock 时校验全部持有后逆序释放、忽略单把失败。
  * <p>
- * mutex 实例由 {@link CuratorLockExecutor} 按路径复用，此处不再新建，保证同线程重入计数连续。
+ * 锁实例由注入的注册表按路径复用，持有状态由本对象维护，不依赖具体锁实现的线程级判定。
  *
  * @author LiXin
  * @since 2026/12/30
  */
 final class CuratorDistributedLock extends AbstractDistributedLock {
 
-    private final List<InterProcessMutex> mutexes;
     private final List<InterProcessLock> locks;
     private final long waitMillis;
     private volatile InterProcessLock delegate;
+    private volatile boolean acquired;
 
-    CuratorDistributedLock(List<InterProcessMutex> mutexes, long waitMillis, String description) {
+    CuratorDistributedLock(List<InterProcessLock> locks, long waitMillis, String description) {
         super(description);
-        this.mutexes = List.copyOf(mutexes);
-        this.locks = List.copyOf(mutexes);
+        this.locks = List.copyOf(locks);
         this.waitMillis = waitMillis;
     }
 
@@ -35,19 +33,20 @@ final class CuratorDistributedLock extends AbstractDistributedLock {
         InterProcessLock lock = locks.size() == 1
                 ? locks.get(0)
                 : new InterProcessMultiLock(locks);
-        boolean acquired;
+        boolean locked;
         try {
-            acquired = lock.acquire(waitMillis, LockConstant.TIME_UNIT);
+            locked = lock.acquire(waitMillis, LockConstant.TIME_UNIT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Lock acquire interrupted", e);
         } catch (Exception e) {
             throw new IllegalStateException("Lock acquire failed: " + description(), e);
         }
-        if (!acquired) {
+        if (!locked) {
             throw new IllegalStateException("Lock acquire timed out: " + description());
         }
         this.delegate = lock;
+        this.acquired = true;
     }
 
     @Override
@@ -59,13 +58,13 @@ final class CuratorDistributedLock extends AbstractDistributedLock {
             delegate.release();
         } catch (Exception e) {
             throw new IllegalStateException("Lock release failed: " + description(), e);
+        } finally {
+            acquired = false;
         }
     }
 
     @Override
     public boolean isHeldByCurrentThread() {
-        List<InterProcessMutex> current = mutexes;
-        return current != null && !current.isEmpty()
-                && current.stream().allMatch(InterProcessMutex::isOwnedByCurrentThread);
+        return acquired;
     }
 }

@@ -10,6 +10,7 @@ import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -34,50 +35,58 @@ class NutLockCalculatorTest {
     }
 
     @Test
-    void 超时时间为0时回退默认超时() {
+    @DisplayName("超时时间为0时回退默认超时")
+    void fallsBackToDefaultTimeoutWhenZero() {
         LockBundle bundle = calculate(0, 30_000L);
         assertThat(bundle.properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
     }
 
     @Test
-    void 超时时间为负数时回退默认超时() {
+    @DisplayName("超时时间为负数时回退默认超时")
+    void fallsBackToDefaultTimeoutWhenNegative() {
         LockBundle bundle = calculate(-1, 30_000L);
         assertThat(bundle.properties().timeout()).isEqualTo(LockConstant.DEFAULT_TIMEOUT);
     }
 
     @Test
-    void 超时时间为正数时原样透传() {
+    @DisplayName("超时时间为正数时原样透传")
+    void passesThroughPositiveTimeout() {
         LockBundle bundle = calculate(2_000L, 30_000L);
         assertThat(bundle.properties().timeout()).isEqualTo(2_000L);
     }
 
     @Test
-    void 过期时间为0时回退默认过期() {
+    @DisplayName("过期时间为0时回退默认过期")
+    void fallsBackToDefaultExpireWhenZero() {
         LockBundle bundle = calculate(3_000L, 0);
         assertThat(bundle.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
-    void 过期时间为负数时回退默认过期() {
+    @DisplayName("过期时间为负数时回退默认过期")
+    void fallsBackToDefaultExpireWhenNegative() {
         LockBundle bundle = calculate(3_000L, -1);
         assertThat(bundle.properties().expire()).isEqualTo(LockConstant.DEFAULT_EXPIRE);
     }
 
     @Test
-    void 过期时间为正数时原样透传() {
+    @DisplayName("过期时间为正数时原样透传")
+    void passesThroughPositiveExpire() {
         LockBundle bundle = calculate(3_000L, 60_000L);
         assertThat(bundle.properties().expire()).isEqualTo(60_000L);
     }
 
     @Test
-    void 计算产物包含格式化key() {
+    @DisplayName("计算产物包含格式化key")
+    void bundleContainsFormattedKey() {
         LockBundle bundle = calculate(2_000L, 30_000L);
         assertThat(bundle.items().get(0).key()).startsWith("nut_lock:order:")
                 .isNotEqualTo("nut_lock:order:");
     }
 
     @Test
-    void 描述包含规格命名空间与片段() {
+    @DisplayName("描述包含规格命名空间与片段")
+    void descriptionIncludesSpecNamespaceAndParts() {
         LockBundle bundle = calculate(2_000L, 30_000L);
         assertThat(bundle.planText())
                 .contains("测试锁")
@@ -87,12 +96,14 @@ class NutLockCalculatorTest {
     }
 
     @Test
-    void 单锁产物不是联锁() {
+    @DisplayName("单锁产物不是联锁")
+    void singleItemBundleIsNotMultiLock() {
         assertThat(calculate(2_000L, 30_000L).isMultiLock()).isFalse();
     }
 
     @Test
-    void 联锁按声明顺序产出锁项() {
+    @DisplayName("联锁按声明顺序产出锁项")
+    void producesMultiLockItemsInDeclarationOrder() {
         LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
                 .define(binding(OrderLock.class, "o1"))
                 .define(binding(StockLock.class, "s1"))
@@ -104,7 +115,8 @@ class NutLockCalculatorTest {
     }
 
     @Test
-    void 联锁产物是联锁() {
+    @DisplayName("联锁产物是联锁")
+    void multiItemBundleIsMultiLock() {
         LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
                 .define(binding(OrderLock.class, "o1"))
                 .define(binding(StockLock.class, "s1"))
@@ -114,7 +126,8 @@ class NutLockCalculatorTest {
     }
 
     @Test
-    void 联锁描述按声明顺序拼接各项描述() {
+    @DisplayName("联锁描述按声明顺序拼接各项描述")
+    void concatenatesDescriptionsInDeclarationOrder() {
         LockBundle bundle = NutLockCalculator.begin().formatter(FORMATTER)
                 .define(binding(OrderLock.class, "o1"))
                 .define(binding(StockLock.class, "s1"))
@@ -126,7 +139,8 @@ class NutLockCalculatorTest {
 
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
-    void 计算期按缓存泛型校验实参类型() {
+    @DisplayName("计算期按缓存泛型校验实参类型")
+    void validatesArgumentTypeAgainstCachedGenericsDuringCalculation() {
         NutLockCalculator.PropertiesStep step = ((NutLockCalculator.DefineStep) NutLockCalculator.begin().formatter(FORMATTER))
                 .define(new LockDefinitionBinding((Class) OrderLock.class, 1));
         assertThatThrownBy(() -> step.properties(LockProperties.builder().timeout(2_000L).expire(30_000L).build()).calculate())

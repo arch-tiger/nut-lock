@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.core.spec.acquire;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -9,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 锁定义注册与缓存读取测试：按原始类型注册、泛型解析校验、已注册不覆盖与未注册行为。
+ * 锁定义注册与缓存读取测试：按原始类型注册、泛型解析校验、重复注册快速失败与未注册行为。
  *
  * @author LiXin
  * @since 2026/12/31
@@ -41,10 +42,17 @@ class LockDefinitionTest {
         }
     }
 
-    static final class IdempotentLock implements LockDefinition<String> {
+    static final class DuplicateLock implements LockDefinition<String> {
         @Override
         public LockSpec<String> spec() {
-            return specOf("idempotent", "test-idempotent");
+            return specOf("duplicate", "test-duplicate");
+        }
+    }
+
+    static final class DuplicateFactoryLock implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return specOf("duplicate-factory", "test-duplicate-factory");
         }
     }
 
@@ -65,43 +73,63 @@ class LockDefinitionTest {
     }
 
     @Test
-    void 按原始类型注册后取回实例() {
+    @DisplayName("按原始类型注册后取回实例")
+    void retrievesInstanceByDeclaredRawType() {
         LockDefinitionEntry entry = LockDefinition.register(DirectLock.class, DirectLock::new);
         assertThat(entry.instance()).isInstanceOf(DirectLock.class);
     }
 
     @Test
-    void 缓存条目保留声明类型的泛型实参() {
+    @DisplayName("缓存条目保留声明类型的泛型实参")
+    void preservesDeclaredGenericArgumentInCacheEntry() {
         LockDefinitionEntry entry = LockDefinition.register(GenericLock.class, GenericLock::new);
         assertThat(entry.parameterType()).isEqualTo(Integer.class);
     }
 
     @Test
-    void 未注册时get返回null() {
+    @DisplayName("未注册时get返回null")
+    void returnsNullForUnregisteredDefinition() {
         assertThat(LockDefinition.get(UnregisteredLock.class)).isNull();
     }
 
     @Test
-    void 未注册时getOrThrow抛未注册异常() {
+    @DisplayName("未注册时getOrThrow抛未注册异常")
+    void throwsWhenGettingUnregisteredDefinition() {
         assertThatThrownBy(() -> LockDefinition.getOrThrow(UnregisteredLock.class))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("LockDefinition is not registered");
     }
 
     @Test
-    void 已注册类型不重复调用工厂() {
+    @DisplayName("同类型重复注册抛异常并报出两处调用点")
+    void reportsBothOriginsOnDuplicateRegistration() {
+        LockDefinition.register(DuplicateLock.class, DuplicateLock::new);
+
+        assertThatThrownBy(() -> LockDefinition.register(DuplicateLock.class, DuplicateLock::new))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("LockDefinition is already registered: " + DuplicateLock.class.getName())
+                .hasMessageContaining("first registered at " + LockDefinitionTest.class.getName())
+                .hasMessageContaining("duplicate at " + LockDefinitionTest.class.getName());
+    }
+
+    @Test
+    @DisplayName("同类型重复注册不调用工厂")
+    void doesNotInvokeFactoryOnDuplicateRegistration() {
         AtomicInteger calls = new AtomicInteger();
-        LockDefinition.register(IdempotentLock.class, () -> {
+        LockDefinition.register(DuplicateFactoryLock.class, () -> {
             calls.incrementAndGet();
-            return new IdempotentLock();
+            return new DuplicateFactoryLock();
         });
-        LockDefinition.register(IdempotentLock.class, IdempotentLock::new);
+
+        assertThatThrownBy(() -> LockDefinition.register(DuplicateFactoryLock.class, DuplicateFactoryLock::new))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(calls).hasValue(1);
     }
 
     @Test
     @SuppressWarnings({"rawtypes", "unchecked"})
-    void 声明类型泛型不可解析时拒绝注册() {
+    @DisplayName("声明类型泛型不可解析时拒绝注册")
+    void rejectsUnresolvableDeclaredGenericType() {
         assertThatThrownBy(() -> LockDefinition.register(RawLock.class, RawLock::new))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Cannot resolve LockDefinition parameter type");
@@ -109,7 +137,8 @@ class LockDefinitionTest {
 
     @Test
     @SuppressWarnings({"rawtypes", "unchecked"})
-    void 泛型解析失败时不写入缓存() {
+    @DisplayName("泛型解析失败时不写入缓存")
+    void doesNotCacheWhenGenericResolutionFails() {
         assertThatThrownBy(() -> LockDefinition.register(RejectedRawLock.class, RejectedRawLock::new))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(LockDefinition.get(RejectedRawLock.class)).isNull();

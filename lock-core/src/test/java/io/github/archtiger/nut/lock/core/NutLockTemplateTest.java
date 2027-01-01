@@ -12,6 +12,7 @@ import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -44,14 +45,16 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void run执行业务逻辑并返回结果() {
+    @DisplayName("run执行业务逻辑并返回结果")
+    void runsBusinessLogicAndReturnsResult() {
         String result = NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).run(() -> "done:o1");
         assertThat(result).isEqualTo("done:o1");
     }
 
     @Test
-    void runWithoutResult执行业务逻辑() {
+    @DisplayName("runWithoutResult执行业务逻辑")
+    void runsBusinessLogicWithoutResult() {
         AtomicBoolean executed = new AtomicBoolean();
         NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> executed.set(true));
@@ -59,7 +62,8 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void 执行结束后释放锁() throws Exception {
+    @DisplayName("执行结束后释放锁")
+    void releasesLockAfterExecution() throws Exception {
         NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
@@ -67,7 +71,8 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void 多个define按声明顺序组装锁项() {
+    @DisplayName("多个define按声明顺序组装锁项")
+    void assemblesItemsInDeclarationOrderAcrossDefineCalls() {
         NutLockTemplate.begin().formatter(FORMATTER).executor(executor)
                 .define(binding(OrderLock.class, "o1"))
                 .define(binding(StockLock.class, "s1"))
@@ -80,7 +85,8 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void properties透传到锁计算产物() {
+    @DisplayName("properties透传到锁计算产物")
+    void carriesPropertiesIntoBundle() {
         NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                 });
@@ -90,7 +96,8 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void 业务逻辑抛异常时向外传播() {
+    @DisplayName("业务逻辑抛异常时向外传播")
+    void propagatesBusinessException() {
         assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).run(() -> {
                     throw new IllegalArgumentException("business failed");
@@ -100,7 +107,8 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void 业务逻辑抛异常时仍释放锁() throws Exception {
+    @DisplayName("业务逻辑抛异常时仍释放锁")
+    void releasesLockWhenBusinessLogicThrows() throws Exception {
         assertThatThrownBy(() -> NutLockTemplate.begin().formatter(FORMATTER).executor(executor).define(binding(OrderLock.class, "o1"))
                 .properties(PROPERTIES).runWithoutResult(() -> {
                     throw new IllegalArgumentException("business failed");
@@ -110,7 +118,8 @@ class NutLockTemplateTest {
     }
 
     @Test
-    void 加锁超时时业务逻辑不执行() throws Exception {
+    @DisplayName("加锁超时时业务逻辑不执行")
+    void skipsBusinessLogicWhenLockAcquisitionTimesOut() throws Exception {
         InMemoryLockExecutor holder = new InMemoryLockExecutor();
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

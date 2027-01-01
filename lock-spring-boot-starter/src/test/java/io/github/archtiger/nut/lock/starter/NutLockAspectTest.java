@@ -19,6 +19,7 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.Pointcut;
 import org.springframework.aop.support.StaticMethodMatcherPointcut;
@@ -68,7 +69,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 单锁方法被自动拦截并组装单锁信息() {
+    @DisplayName("单锁方法被自动拦截并组装单锁信息")
+    void interceptsSingleLockMethodAndBuildsSingleLockInfo() {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             assertThat(service.single("o1")).isEqualTo("o1");
@@ -80,7 +82,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 联锁按声明顺序拦截() {
+    @DisplayName("联锁按声明顺序拦截")
+    void interceptsMultiLockInDeclarationOrder() {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             service.multi("o1", "s1");
@@ -91,7 +94,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 切面使用全局默认时长() {
+    @DisplayName("切面使用全局默认时长")
+    void usesGlobalDefaultPropertiesInAspect() {
         contextRunner.withPropertyValues("plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
                 .run(context -> {
                     context.getBean(TargetService.class).single("o1");
@@ -102,7 +106,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 注解时长覆盖全局默认时长() {
+    @DisplayName("注解时长覆盖全局默认时长")
+    void annotationPropertiesOverrideGlobalProperties() {
         contextRunner.withPropertyValues("plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
                 .run(context -> {
                     context.getBean(TargetService.class).customProperties("o1");
@@ -113,7 +118,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 业务受检异常原样传播并释放锁() {
+    @DisplayName("业务受检异常原样传播并释放锁")
+    void propagatesCheckedBusinessExceptionAndReleasesLock() {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             assertThatThrownBy(() -> service.throwsChecked("o1"))
@@ -124,7 +130,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 锁定义未注册时业务方法不执行() {
+    @DisplayName("锁定义未注册时业务方法不执行")
+    void skipsBusinessMethodWhenDefinitionIsUnregistered() {
         contextRunner.run(context -> {
             TargetService service = context.getBean(TargetService.class);
             assertThatThrownBy(() -> service.withUnregistered("o1"))
@@ -135,7 +142,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 切面优先于事务通知执行() {
+    @DisplayName("切面优先于事务通知执行")
+    void ordersAspectBeforeTransactionAdvice() {
         contextRunner.run(context -> {
             context.getBean(TargetService.class).withTx("o1");
             assertThat(TransactionAspect.lockHeldDuringTransaction).isTrue();
@@ -143,7 +151,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void JDK接口代理下实现类方法注解生效() {
+    @DisplayName("JDK接口代理下实现类方法注解生效")
+    void resolvesImplementationAnnotationUnderJdkProxy() {
         contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
                 .withBean(Api.class, ApiImpl::new)
                 .run(context -> {
@@ -155,7 +164,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 接口方法注解在JDK代理下生效() {
+    @DisplayName("接口方法注解在JDK代理下生效")
+    void resolvesInterfaceAnnotationUnderJdkProxy() {
         contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
                 .withBean(AnnotatedApi.class, AnnotatedApiImpl::new)
                 .run(context -> {
@@ -167,7 +177,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 接口方法注解在CGLIB代理下生效() {
+    @DisplayName("接口方法注解在CGLIB代理下生效")
+    void resolvesInterfaceAnnotationUnderCglibProxy() {
         contextRunner.withBean(AnnotatedApiImpl.class, AnnotatedApiImpl::new)
                 .run(context -> {
                     context.getBean(AnnotatedApiImpl.class).annotated("o1");
@@ -178,7 +189,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 实现类注解优先于接口注解() {
+    @DisplayName("实现类注解优先于接口注解")
+    void prefersImplementationAnnotationOverInterfaceAnnotation() {
         contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
                 .withBean(AnnotatedApi.class, OverridingApiImpl::new)
                 .run(context -> {
@@ -189,7 +201,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 实现类注解覆盖接口注解时长() {
+    @DisplayName("实现类注解覆盖接口注解时长")
+    void overridesInterfacePropertiesWithImplementationAnnotation() {
         contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
                 .withBean(AnnotatedApi.class, OverridingApiImpl::new)
                 .run(context -> {
@@ -200,7 +213,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 子类覆写注解优先于父类注解() {
+    @DisplayName("子类覆写注解优先于父类注解")
+    void prefersSubclassOverriddenAnnotation() {
         contextRunner.withBean(LeafService.class, LeafService::new)
                 .run(context -> {
                     context.getBean(LeafService.class).hierarchical("o1");
@@ -210,7 +224,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 多层继承回退父类方法注解() {
+    @DisplayName("多层继承回退父类方法注解")
+    void fallsBackToSuperclassMethodAnnotation() {
         contextRunner.withBean(InheritingService.class, InheritingService::new)
                 .run(context -> {
                     context.getBean(InheritingService.class).hierarchical("o1");
@@ -220,7 +235,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 形参名按接口声明方法解析() {
+    @DisplayName("形参名按接口声明方法解析")
+    void resolvesParameterNamesFromInterfaceMethod() {
         contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
                 .withBean(NamedApi.class, NamedApiImpl::new)
                 .run(context -> {
@@ -234,7 +250,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 父类注解优先于接口注解() {
+    @DisplayName("父类注解优先于接口注解")
+    void prefersSuperclassAnnotationOverInterfaceAnnotation() {
         contextRunner.withBean(LegacyServiceImpl.class, LegacyServiceImpl::new)
                 .run(context -> {
                     // 父类 execute 标注 StockLock，接口 execute 标注 OrderLock；当前类无注解，
@@ -246,7 +263,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 切点强制命中未注解方法时直接抛出状态异常() {
+    @DisplayName("切点强制命中未注解方法时直接抛出状态异常")
+    void rejectsUnannotatedMethodWhenPointcutForcesMatch() {
         contextRunner.withUserConfiguration(ForcedMatchConfig.class)
                 .run(context -> {
                     TargetService service = context.getBean(TargetService.class);
@@ -258,7 +276,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 空方法调用直接抛出状态异常() {
+    @DisplayName("空方法调用直接抛出状态异常")
+    void throwsOnNullMethodInvocation() {
         NutLockAspect aspect = new NutLockAspect(
                 new NutLockProperties(), new NutLockComponents(FORMATTER, new InMemoryLockExecutor()));
         MethodInvocation invocation = new StubInvocation(null, null, new Object[0], () -> "ok");
@@ -268,7 +287,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 无目标实例时按方法自身注解解析() throws NoSuchMethodException {
+    @DisplayName("无目标实例时按方法自身注解解析")
+    void resolvesFromMethodAnnotationWithoutTargetInstance() throws NoSuchMethodException {
         CapturingExecutor executor = new CapturingExecutor();
         NutLockAspect aspect = new NutLockAspect(new NutLockProperties(), new NutLockComponents(FORMATTER, executor));
         Method method = AnnotatedApi.class.getMethod("annotated", String.class);
@@ -280,7 +300,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 泛型桥接方法仍可解析接口注解() {
+    @DisplayName("泛型桥接方法仍可解析接口注解")
+    void resolvesInterfaceAnnotationOnBridgeMethod() {
         contextRunner.withBean(GenericApi.class, StringHandler::new)
                 .run(context -> {
                     assertThat(context.getBean(GenericApi.class).handle("o1")).isEqualTo("o1");
@@ -291,7 +312,8 @@ class NutLockAspectTest {
     }
 
     @Test
-    void 目标为JDK动态代理时仍可解析接口注解() {
+    @DisplayName("目标为JDK动态代理时仍可解析接口注解")
+    void resolvesInterfaceAnnotationOnJdkDynamicProxy() {
         contextRunner.withPropertyValues("spring.aop.proxy-target-class=false")
                 .withBean(AnnotatedApi.class, () -> (AnnotatedApi) Proxy.newProxyInstance(
                         AnnotatedApi.class.getClassLoader(),

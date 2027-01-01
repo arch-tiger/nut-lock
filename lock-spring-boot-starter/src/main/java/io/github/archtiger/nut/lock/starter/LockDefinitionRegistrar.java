@@ -11,8 +11,7 @@ import org.springframework.context.ApplicationContextAware;
  * 收集容器中所有 {@link LockDefinition} Bean 并注册到锁定义缓存，避免应用手动调用 {@link LockDefinition#register}。
  * <p>
  * 以 {@code AopUtils.getTargetClass} 取得的原始实现类（普通 Bean 为自身类，CGLIB 与 JDK 代理为目标实现类）
- * 作为缓存 key，实例直接用容器内的 Bean。该类泛型不可解析时启动失败。
- * 已手动注册过的类型由 {@link LockDefinition#register} 快路径直接复用。
+ * 作为缓存 key，实例直接用容器内的 Bean。重复注册与泛型解析校验统一由 {@link LockDefinition#register} 完成。
  *
  * @author LiXin
  * @since 2026/12/29

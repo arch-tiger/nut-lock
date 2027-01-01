@@ -184,7 +184,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
 - 获取与执行两层 SPI 加框架自有 `DistributedLock`：获取层由 `LockKeyFormatter`（后端 key 格式化 SPI，内存、Redisson、Curator 各自提供实现）与 `NutLockCalculator`（单锁与联锁纯计算入口）承担；执行层 `LockExecutor` 消费 `LockBundle`（至少一项锁项，一项为单锁、多项为联锁）组装延迟加锁的 `DistributedLock`，调用 `DistributedLock.lock()` 时才真正加锁；`DistributedLock` 提供 `lock()` / `unlock()` / `isHeldByCurrentThread()` / `description()`，不继承 JDK `Lock` 或 `AutoCloseable`。`NutLockTemplate` 编排 `NutLockCalculator` 一次计算 → `executor.execute` → `lock()`，finally 调 `unlock()` 并捕获释放异常。
 - `NutLockMethodResolver` 是方法注解解析入口：根据方法入参收集 `@NutLock` / `@LockItem` 的锁定义、锁参数与属性，返回 `LockRequest` 纯数据（按声明顺序的 `LockDefinitionBinding` 列表与属性），由调用方自行组装   `NutLockTemplate` 并以 `run` / `runWithoutResult` 加锁执行。锁定义缓存条目只通过 `LockDefinition.get()`
   / `getOrThrow()` 获取，实例由条目的 `instance()` 取得，未注册时报错；使用 starter 时，容器内所有实现 `LockDefinition` 的 Bean 在启动后自动注册，应用也可自行通过
-  `LockDefinition.register(...)` 预注册（以具体实现类本身为原始类型与缓存 key；类型泛型 `T` 不可解析抛 `IllegalStateException`），已注册的类型不被覆盖；同类型存在多个 Bean 时仅首个注册的实例生效，其余静默忽略。
+  `LockDefinition.register(...)` 预注册（以具体实现类本身为原始类型与缓存 key；类型泛型 `T` 不可解析抛 `IllegalStateException`）；同一类型重复注册抛 `IllegalStateException`，不覆盖、不静默忽略；使用 starter 时同类型存在多个 Bean（含手动预注册与 Bean 并存）同样启动报错。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
   `LockKeyFormatter` / `LockExecutor` 组件；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
   `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为
@@ -232,7 +232,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
 | 过期依据       | 固定 `expire`，不续期，到期自动失效                              | 固定 `expire`（`leaseTime`），不启用 watchdog                                                                       | `expire` 不参与加锁，依赖 ZK 临时顺序节点与会话存活                                     |
 | 联锁 `timeout` | 每把各等 `timeout`，总等待可达 N×`timeout`                        | 整批共享 `remainTime`，总等待受 `timeout` 约束                                                                      | 每把各等 `timeout`，总等待可达 N×`timeout`                                              |
 | 联锁 `unlock`  | 逆序释放并校验全部成功，少一把即抛 `IllegalMonitorStateException` | `RedissonMultiLock.unlock()` 逐把释放，任一把抛 `IllegalMonitorStateException` 即中断遍历，其余子锁由 `expire` 兜底 | 先要求全部持有，否则抛 `IllegalMonitorStateException`；通过后逆序逐把释放并忽略单把失败 |
-| 持有状态判定   | 全部租期未到期且仍为当前映射、当前线程持有                        | 各子锁 `isHeldByCurrentThread` 全为真                                                                               | 各 `InterProcessMutex.isOwnedByCurrentThread()` 全为真                                  |
+| 持有状态判定   | 全部租期未到期且仍为当前映射、当前线程持有                        | 各子锁 `isHeldByCurrentThread` 全为真                                                                               | 全部子锁已获取且未释放                                                                  |
 
 > 联锁 `timeout` 按各后端官方联锁语义执行，不强行统一总等待时长，以免干扰各库自身配置；联锁 `unlock` 行记录当前实现差异。
 

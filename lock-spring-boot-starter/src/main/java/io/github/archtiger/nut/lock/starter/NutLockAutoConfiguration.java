@@ -116,7 +116,7 @@ public class NutLockAutoConfiguration {
         NutLockComponents curatorNutLockComponents(ApplicationContext context) {
             CuratorFramework client = requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER);
             return new NutLockComponents(new CuratorKeyFormatter(),
-                    new CuratorLockExecutor(client));
+                    new CuratorLockExecutor(SpringZookeeperLockRegistry.resolve(context, client)));
         }
     }
 

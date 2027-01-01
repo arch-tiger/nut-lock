@@ -8,6 +8,7 @@ import io.github.archtiger.nut.lock.core.model.LockItem;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.spec.DistributedLock;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -35,7 +36,8 @@ class InMemoryLockExecutorTest {
     private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
 
     @Test
-    void 持有期间其他线程获取超时报错() throws Exception {
+    @DisplayName("持有期间其他线程获取超时报错")
+    void timesOutOtherThreadWhileLockIsHeld() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 0));
         try {
@@ -50,7 +52,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 释放后其他线程可获取() throws Exception {
+    @DisplayName("释放后其他线程可获取")
+    void allowsOtherThreadToAcquireAfterRelease() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 0));
         try {
@@ -63,7 +66,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 租期到期后其他线程可抢占() throws Exception {
+    @DisplayName("租期到期后其他线程可抢占")
+    void allowsOtherThreadToAcquireAfterLeaseExpiry() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 80));
         try {
@@ -76,7 +80,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 原持有者过期后释放不误删新持有者锁() throws Exception {
+    @DisplayName("原持有者过期后释放不误删新持有者锁")
+    void doesNotDeleteNewOwnerLockAfterOldLeaseExpires() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 200, 60));
         CountDownLatch secondAcquired = new CountDownLatch(1);
@@ -109,7 +114,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void execute后未调用lock不获取锁() throws Exception {
+    @DisplayName("execute后未调用lock不获取锁")
+    void doesNotAcquireLockBeforeLockIsCalled() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock deferred = executor.execute(bundle(List.of(ORDER), 30, 0));
         assertThat(deferred.isHeldByCurrentThread()).isFalse();
@@ -120,7 +126,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 未加锁直接释放报错() {
+    @DisplayName("未加锁直接释放报错")
+    void rejectsUnlockWithoutLock() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock lock = executor.execute(bundle(List.of(ORDER), 200, 0));
         assertThatThrownBy(lock::unlock)
@@ -129,7 +136,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 联锁按声明顺序获取并输出明文() {
+    @DisplayName("联锁按声明顺序获取并输出明文")
+    void acquiresMultiLockInOrderAndLogsPlainParts() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         LockBundle bundle = bundle(List.of(ORDER, STOCK), 200, 0);
         DistributedLock lock = executeAndLock(executor, bundle);
@@ -142,7 +150,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 联锁获取失败时逆序回滚已获取的锁() throws Exception {
+    @DisplayName("联锁获取失败时逆序回滚已获取的锁")
+    void rollsBackAcquiredLocksInReverseOnFailure() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         CountDownLatch secondHeld = new CountDownLatch(1);
         CompletableFuture<Boolean> holder = CompletableFuture.supplyAsync(() -> {
@@ -169,7 +178,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 非持有线程释放锁时报错() {
+    @DisplayName("非持有线程释放锁时报错")
+    void rejectsUnlockFromNonOwnerThread() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 0));
         try {
@@ -183,14 +193,16 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 明文与压缩key同时出现在诊断描述中() {
+    @DisplayName("明文与压缩key同时出现在诊断描述中")
+    void includesPlainPartsAndCompressedKeyInDescription() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         assertThat(bundle(List.of(ORDER), 200, 0).planText())
                 .matches("namespace=order, parts=\\[o1\\] \\(nut_lock:order:[0-9a-f]{32}\\)");
     }
 
     @Test
-    void 租期到期后释放仍可正常释放() throws Exception {
+    @DisplayName("租期到期后释放仍可正常释放")
+    void releasesSuccessfullyAfterLeaseExpiry() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock lock = executeAndLock(executor, bundle(List.of(ORDER), 200, 60));
         Thread.sleep(120);
@@ -198,14 +210,16 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 释放后租期条目被清除() {
+    @DisplayName("释放后租期条目被清除")
+    void removesLeaseAfterRelease() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         executeAndLock(executor, bundle(List.of(ORDER), 200, 0)).unlock();
         assertThat(executor.activeLeaseCount()).isZero();
     }
 
     @Test
-    void 租期到期后过期条目被清理() throws Exception {
+    @DisplayName("租期到期后过期条目被清理")
+    void removesExpiredLeaseAfterExpiry() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         executeAndLock(executor, bundle(List.of(ORDER), 200, 60));
         Thread.sleep(120);
@@ -218,7 +232,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 联锁部分租期未持有时释放报错() {
+    @DisplayName("联锁部分租期未持有时释放报错")
+    void throwsWhenPartOfMultiLockLeaseIsMissing() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         Lease held = new Lease("held", new ReentrantLock(), Long.MAX_VALUE, 1);
         Lease unheld = new Lease("unheld", new ReentrantLock(), Long.MAX_VALUE, 2);
@@ -232,7 +247,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 联锁部分释放仍释放其余租期() {
+    @DisplayName("联锁部分释放仍释放其余租期")
+    void releasesRemainingLeasesWhenOneIsMissing() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         Lease held = new Lease("held", new ReentrantLock(), Long.MAX_VALUE, 1);
         Lease unheld = new Lease("unheld", new ReentrantLock(), Long.MAX_VALUE, 2);
@@ -245,7 +261,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 空锁项在构造锁计算产物时报错() {
+    @DisplayName("空锁项在构造锁计算产物时报错")
+    void rejectsEmptyItemsWhenCreatingBundle() {
         assertThatThrownBy(() -> LockBundle.builder()
                 .items(List.of())
                 .properties(LockProperties.builder().timeout(200).expire(0).build())
@@ -256,7 +273,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void null锁计算产物在加锁前报错() {
+    @DisplayName("null锁计算产物在加锁前报错")
+    void rejectsNullBundleBeforeAcquiring() {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         assertThatThrownBy(() -> executor.execute(null))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -264,55 +282,63 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 空白namespace构造身份时报错() {
+    @DisplayName("空白namespace构造身份时报错")
+    void rejectsBlankNamespaceWhenCreatingIdentity() {
         assertThatThrownBy(() -> LockIdentity.builder().namespace("  ").parts(List.of("o1")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("namespace must not be blank");
     }
 
     @Test
-    void nullParts构造身份时报错() {
+    @DisplayName("nullParts构造身份时报错")
+    void rejectsNullPartsWhenCreatingIdentity() {
         assertThatThrownBy(() -> LockIdentity.builder().namespace("order").parts(null).build())
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("parts must not be null");
     }
 
     @Test
-    void 空Parts构造身份时报错() {
+    @DisplayName("空Parts构造身份时报错")
+    void rejectsEmptyPartsWhenCreatingIdentity() {
         assertThatThrownBy(() -> LockIdentity.builder().namespace("order").parts(List.of()).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("parts must not be empty");
     }
 
     @Test
-    void 空片段构造身份时报错() {
+    @DisplayName("空片段构造身份时报错")
+    void rejectsEmptyPartWhenCreatingIdentity() {
         assertThatThrownBy(() -> LockIdentity.builder().namespace("order").parts(List.of("")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("parts[0] must not be null or empty");
     }
 
     @Test
-    void namespace含斜杠构造身份时报错() {
+    @DisplayName("namespace含斜杠构造身份时报错")
+    void rejectsSlashInNamespaceWhenCreatingIdentity() {
         assertThatThrownBy(() -> LockIdentity.builder().namespace("order/a").parts(List.of("o1")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("namespace must not contain '/'");
     }
 
     @Test
-    void 片段含分隔符构造身份时报错() {
+    @DisplayName("片段含分隔符构造身份时报错")
+    void rejectsDelimiterInIdentityPart() {
         assertThatThrownBy(() -> LockIdentity.builder().namespace("order").parts(List.of("a" + LockConstant.KEY_PART_SEPARATOR + "b")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("parts[0] must not contain separator");
     }
 
     @Test
-    void 含冒号的不同片段划分产生不同key() {
+    @DisplayName("含冒号的不同片段划分产生不同key")
+    void producesDifferentKeysForDifferentColonSplits() {
         assertThat(LockIdentity.builder().namespace("order").parts(List.of("a:b", "c")).build().compressedParts())
                 .isNotEqualTo(LockIdentity.builder().namespace("order").parts(List.of("a", "b:c")).build().compressedParts());
     }
 
     @Test
-    void namespace含斜杠构造规格时报错() {
+    @DisplayName("namespace含斜杠构造规格时报错")
+    void rejectsSlashInNamespaceWhenCreatingSpec() {
         assertThatThrownBy(() -> LockSpec.<String>builder()
                 .description("desc")
                 .namespace("order/a")
@@ -323,23 +349,27 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 负nanoTime基准下有限租期正常到期() {
+    @DisplayName("负nanoTime基准下有限租期正常到期")
+    void expiresFiniteLeaseWithNegativeNanoTimeBase() {
         assertThat(InMemoryLockExecutor.deadline(-1000, 30_000_000_000L))
                 .isEqualTo(-1000L + 30_000_000_000L);
     }
 
     @Test
-    void 负nanoTime基准下永久租期不过期() {
+    @DisplayName("负nanoTime基准下永久租期不过期")
+    void keepsPermanentLeaseWithNegativeNanoTimeBase() {
         assertThat(InMemoryLockExecutor.deadline(-1000, Long.MAX_VALUE)).isEqualTo(Long.MAX_VALUE);
     }
 
     @Test
-    void 到期时间加法上溢时封顶为不过期() {
+    @DisplayName("到期时间加法上溢时封顶为不过期")
+    void capsExpirationOnOverflowAsNeverExpiring() {
         assertThat(InMemoryLockExecutor.deadline(Long.MAX_VALUE - 10, 20)).isEqualTo(Long.MAX_VALUE);
     }
 
     @Test
-    void 等待者获取后租期从本次获取时刻起算() throws Exception {
+    @DisplayName("等待者获取后租期从本次获取时刻起算")
+    void startsLeaseFromSuccessfulWaiterAcquire() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 500, 400));
         CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> {
@@ -357,7 +387,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 等待者刷新租期期间其他线程无法抢占() throws Exception {
+    @DisplayName("等待者刷新租期期间其他线程无法抢占")
+    void blocksOtherThreadsDuringWaiterLeaseRefresh() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 500, 400));
         CountDownLatch secondAcquired = new CountDownLatch(1);
@@ -391,7 +422,8 @@ class InMemoryLockExecutorTest {
     }
 
     @Test
-    void 释放时存在等待者不删除当前租期条目() throws Exception {
+    @DisplayName("释放时存在等待者不删除当前租期条目")
+    void keepsLeaseOnReleaseWhenWaiterExists() throws Exception {
         InMemoryLockExecutor executor = new InMemoryLockExecutor();
         DistributedLock first = executeAndLock(executor, bundle(List.of(ORDER), 500, 0));
         CountDownLatch secondAcquired = new CountDownLatch(1);

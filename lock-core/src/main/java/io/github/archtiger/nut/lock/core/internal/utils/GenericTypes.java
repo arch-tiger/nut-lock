@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.core.internal.type;
+package io.github.archtiger.nut.lock.core.internal.utils;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -9,8 +9,7 @@ import java.util.Map;
 /**
  * 泛型实参解析工具：沿类与接口继承链定位指定接口的参数化位置，把类型变量映射成运行时真实类型。
  * <p>
- * 纯解析、无业务绑定：只负责把 {@link Type} 还原成能确定的运行时 {@link Class}；
- * 位于 {@code internal} 子包，module-info 不导出，仅供模块内使用。
+ * 纯解析、无业务绑定：只负责把 {@link Type} 还原成能确定的运行时 {@link Class}。
  *
  * @author LiXin
  * @since 2026/12/30

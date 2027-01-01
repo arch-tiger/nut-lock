@@ -1,6 +1,7 @@
 package io.github.archtiger.nut.lock.core.internal;
 
-import io.github.archtiger.nut.lock.core.internal.type.GenericTypes;
+import io.github.archtiger.nut.lock.core.internal.utils.CallerOrigin;
+import io.github.archtiger.nut.lock.core.internal.utils.GenericTypes;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinitionEntry;
 import org.jspecify.annotations.NonNull;
@@ -21,6 +22,7 @@ public final class LockDefinitionCache {
 
     private static final class Holder {
         volatile LockDefinitionEntry ref;
+        volatile String origin;
     }
 
     private static final ClassValue<Holder> CACHE = new ClassValue<>() {
@@ -43,30 +45,34 @@ public final class LockDefinitionCache {
     /**
      * 获取缓存条目；未注册时解析类型泛型后调用工厂创建、缓存。
      * <p>
-     * 已注册时不调用工厂；同一类型全进程只有一个条目，工厂最多被调用一次。
+     * 同一类型只允许注册一次，重复注册直接抛异常且不调用工厂。
      *
-     * @throws IllegalStateException 类型的泛型 T 无法解析为具体 Class
+     * @throws IllegalStateException 类型的泛型 T 无法解析为具体 Class，或该类型已注册
      */
     public static <T extends LockDefinition<?>> LockDefinitionEntry register(Class<T> type,
                                                                              Supplier<? extends T> factory) {
         Objects.requireNonNull(type, "type must not be null");
         Objects.requireNonNull(factory, "factory must not be null");
         final Holder holder = CACHE.get(type);
-        LockDefinitionEntry existing = holder.ref;
-        if (existing != null) {
-            return existing;
-        }
         synchronized (holder) {
-            LockDefinitionEntry current = holder.ref;
-            if (current != null) {
-                return current;
+            if (holder.ref != null) {
+                throw new IllegalStateException("LockDefinition is already registered: " + type.getName()
+                        + " (first registered at " + holder.origin + ", duplicate at " + callerOrigin() + ")");
             }
             Class<?> parameterType = resolveParameterType(type);
             LockDefinition<?> created = Objects.requireNonNull(factory.get(), "factory returned null");
             LockDefinitionEntry entry = new LockDefinitionEntry(created, parameterType);
+            holder.origin = callerOrigin();
             holder.ref = entry;
             return entry;
         }
+    }
+
+    /**
+     * 取首个非框架缓存入口的调用点，用于重复注册诊断。
+     */
+    private static String callerOrigin() {
+        return CallerOrigin.of(Thread.class, LockDefinitionCache.class, LockDefinition.class);
     }
 
     /**

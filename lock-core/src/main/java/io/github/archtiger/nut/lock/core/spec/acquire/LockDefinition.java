@@ -46,11 +46,11 @@ public interface LockDefinition<T> {
     }
 
     /**
-     * 获取锁定义条目；未注册时解析类型泛型后调用工厂创建并缓存，已注册时直接复用既有条目。
+     * 获取锁定义条目；未注册时解析类型泛型后调用工厂创建并缓存，已注册时抛异常。
      *
      * @param type    原始类型（具体实现类），同时作为缓存 key 与参数泛型解析依据
      * @param factory 实例工厂，返回容器 Bean 或新建实例
-     * @throws IllegalStateException 类型的泛型 T 无法解析为具体 Class
+     * @throws IllegalStateException 类型的泛型 T 无法解析为具体 Class，或该类型已注册
      */
     static <T extends LockDefinition<?>> LockDefinitionEntry register(Class<T> type,
                                                                       Supplier<? extends T> factory) {

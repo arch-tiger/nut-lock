@@ -20,4 +20,9 @@ module io.github.archtiger.nut.lock.core {
     exports io.github.archtiger.nut.lock.core.internal.utils
             to io.github.archtiger.nut.lock.redis,
                io.github.archtiger.nut.lock.zookeeper;
+
+    opens io.github.archtiger.nut.lock.core to org.junit.platform.commons;
+    opens io.github.archtiger.nut.lock.core.internal.utils to org.junit.platform.commons;
+    opens io.github.archtiger.nut.lock.core.memory to org.junit.platform.commons;
+    opens io.github.archtiger.nut.lock.core.spec.acquire to org.junit.platform.commons;
 }

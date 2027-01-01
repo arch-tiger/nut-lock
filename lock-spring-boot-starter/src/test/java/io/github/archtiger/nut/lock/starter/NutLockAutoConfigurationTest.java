@@ -8,6 +8,7 @@ import io.github.archtiger.nut.lock.zookeeper.CuratorLockExecutor;
 import io.github.archtiger.nut.lock.redis.RedissonLockExecutor;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.apache.curator.framework.CuratorFramework;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.redisson.api.RedissonClient;
@@ -33,7 +34,8 @@ class NutLockAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(NutLockAutoConfiguration.class));
 
     @Test
-    void 选择redis但缺少lockRedis模块时启动失败并提示依赖() {
+    @DisplayName("选择redis但缺少lockRedis模块时启动失败并提示依赖")
+    void failsForRedisBackendWithoutRedisModule() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withClassLoader(new FilteredClassLoader(RedissonLockExecutor.class))
@@ -43,7 +45,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择zookeeper但缺少lockZookeeper模块时启动失败并提示依赖() {
+    @DisplayName("选择zookeeper但缺少lockZookeeper模块时启动失败并提示依赖")
+    void failsForZookeeperBackendWithoutZookeeperModule() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .withClassLoader(new FilteredClassLoader(CuratorLockExecutor.class))
@@ -53,7 +56,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择redis但缺少RedissonClient时启动失败并提示Bean() {
+    @DisplayName("选择redis但缺少RedissonClient时启动失败并提示Bean")
+    void failsForRedisBackendWithoutRedissonClientBean() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
@@ -62,7 +66,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择zookeeper但缺少CuratorFramework时启动失败并提示Bean() {
+    @DisplayName("选择zookeeper但缺少CuratorFramework时启动失败并提示Bean")
+    void failsForZookeeperBackendWithoutCuratorFrameworkBean() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
@@ -71,7 +76,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择redis且依赖齐备时注册Redisson两层组件() {
+    @DisplayName("选择redis且依赖齐备时注册Redisson两层组件")
+    void registersRedissonComponentsForRedisBackend() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
@@ -80,7 +86,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择redis时不装配内存锁() {
+    @DisplayName("选择redis时不装配内存锁")
+    void doesNotRegisterInMemoryComponentsForRedisBackend() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=redis")
                 .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
@@ -88,7 +95,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 选择zookeeper且依赖齐备时注册Curator两层组件() {
+    @DisplayName("选择zookeeper且依赖齐备时注册Curator两层组件")
+    void registersCuratorComponentsForZookeeperBackend() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=zookeeper")
                 .withBean(CuratorFramework.class, () -> stub(CuratorFramework.class))
@@ -97,13 +105,15 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 未配置backend时默认装配内存锁() {
+    @DisplayName("未配置backend时默认装配内存锁")
+    void defaultsToInMemoryBackendWhenBackendIsAbsent() {
         contextRunner.run(context -> assertThat(context.getBean(NutLockComponents.class).executor())
                 .isInstanceOf(InMemoryLockExecutor.class));
     }
 
     @Test
-    void 选择memory时注册内存两层组件() {
+    @DisplayName("选择memory时注册内存两层组件")
+    void registersInMemoryComponentsForMemoryBackend() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .run(context -> assertThat(context.getBean(NutLockComponents.class).executor())
@@ -111,7 +121,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void backend取值非法时启动失败() {
+    @DisplayName("backend取值非法时启动失败")
+    void failsWhenBackendValueIsInvalid() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=mysql")
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
@@ -120,7 +131,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void backend为null时启动失败并提示取值约束() {
+    @DisplayName("backend为null时启动失败并提示取值约束")
+    void failsWhenBackendIsNullWithAllowedValues() {
         NutLockProperties properties = new NutLockProperties();
         properties.setBackend(null);
         assertThatThrownBy(() -> new NutLockAutoConfiguration(properties))
@@ -129,7 +141,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 默认时长配置取全局常量() {
+    @DisplayName("默认时长配置取全局常量")
+    void bindsGlobalDefaultProperties() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .run(context -> assertThat(context.getBean(NutLockProperties.class))
@@ -138,7 +151,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 自定义时长配置绑定到属性() {
+    @DisplayName("自定义时长配置绑定到属性")
+    void bindsCustomProperties() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory",
                         "plant-zen.nut.lock.timeout=1000", "plant-zen.nut.lock.expire=5000")
@@ -148,7 +162,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void LockDefinitionBean自动注册到缓存() {
+    @DisplayName("LockDefinitionBean自动注册到缓存")
+    void registersDefinitionBeanIntoCacheAutomatically() {
         AutoRegisteredLockDefinition bean = new AutoRegisteredLockDefinition();
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
@@ -157,22 +172,21 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 已手动注册的锁定义不被覆盖() {
+    @DisplayName("已手动注册的锁定义与同类型Bean并存时启动失败")
+    void failsWhenManualRegistrationConflictsWithBean() {
         ManualRegisteredLockDefinition manual = new ManualRegisteredLockDefinition();
         LockDefinition.register(ManualRegisteredLockDefinition.class, () -> manual);
-        try {
-            ManualRegisteredLockDefinition bean = new ManualRegisteredLockDefinition();
-            contextRunner
-                    .withPropertyValues("plant-zen.nut.lock.backend=memory")
-                    .withBean(ManualRegisteredLockDefinition.class, () -> bean)
-                    .run(context -> assertThat(LockDefinition.get(ManualRegisteredLockDefinition.class).instance()).isSameAs(manual));
-        } finally {
-            LockDefinition.register(ManualRegisteredLockDefinition.class, () -> manual);
-        }
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean(ManualRegisteredLockDefinition.class, ManualRegisteredLockDefinition::new)
+                .run(context -> assertThat(context.getStartupFailure())
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("LockDefinition is already registered"));
     }
 
     @Test
-    void CGLIB代理的LockDefinitionBean正常注册并保留泛型() {
+    @DisplayName("CGLIB代理的LockDefinitionBean正常注册并保留泛型")
+    void registersCglibProxyDefinitionBeanAndPreservesGenerics() {
         ProxyFactory factory = new ProxyFactory(new CglibLockImpl());
         factory.setProxyTargetClass(true);
         factory.addAdvice(passthrough());
@@ -187,7 +201,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void JDK代理按目标实现类注册并保留泛型() {
+    @DisplayName("JDK代理按目标实现类注册并保留泛型")
+    void registersJdkProxyByTargetClassAndPreservesGenerics() {
         ProxyFactory factory = new ProxyFactory(new TypedLockImpl());
         factory.setInterfaces(TypedLockApi.class);
         factory.addAdvice(passthrough());
@@ -202,7 +217,8 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void JDK代理实现裸接口时仍按目标实现类注册并保留泛型() {
+    @DisplayName("JDK代理实现裸接口时仍按目标实现类注册并保留泛型")
+    void registersJdkProxyBareInterfaceByTargetClassAndPreservesGenerics() {
         ProxyFactory factory = new ProxyFactory(new RawJdkLockImpl());
         factory.setInterfaces(LockDefinition.class);
         factory.addAdvice(passthrough());
@@ -217,13 +233,29 @@ class NutLockAutoConfigurationTest {
     }
 
     @Test
-    void 裸实现LockDefinition的Bean启动失败() {
+    @DisplayName("裸实现LockDefinition的Bean启动失败")
+    void failsOnRawLockDefinitionBean() {
         contextRunner
                 .withPropertyValues("plant-zen.nut.lock.backend=memory")
                 .withBean(RawDeclarationLockDefinition.class, RawDeclarationLockDefinition::new)
                 .run(context -> assertThat(context.getStartupFailure())
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("Cannot resolve LockDefinition parameter type"));
+    }
+
+    @Test
+    @DisplayName("同类型多个LockDefinitionBean启动失败")
+    void failsOnMultipleDefinitionBeansOfSameType() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .withBean("firstAutoRegistered", DuplicateBeanLockDefinition.class, DuplicateBeanLockDefinition::new)
+                .withBean("secondAutoRegistered", DuplicateBeanLockDefinition.class, DuplicateBeanLockDefinition::new)
+                .run(context -> assertThat(context.getStartupFailure())
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("LockDefinition is already registered: "
+                                + DuplicateBeanLockDefinition.class.getName())
+                        .hasMessageContaining("first registered at")
+                        .hasMessageContaining("duplicate at"));
     }
 
     private static MethodInterceptor passthrough() {
@@ -239,6 +271,15 @@ class NutLockAutoConfigurationTest {
         @Override
         public LockSpec<String> spec() {
             return LockSpec.<String>builder().description("自动注册").namespace("auto")
+                    .partsCalculator(p -> List.of(p))
+                    .build();
+        }
+    }
+
+    static final class DuplicateBeanLockDefinition implements LockDefinition<String> {
+        @Override
+        public LockSpec<String> spec() {
+            return LockSpec.<String>builder().description("重复Bean").namespace("duplicate-bean")
                     .partsCalculator(p -> List.of(p))
                     .build();
         }

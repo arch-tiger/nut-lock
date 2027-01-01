@@ -1,5 +1,6 @@
 package io.github.archtiger.nut.lock.core.internal.utils;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -21,21 +22,24 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 纯数字索引取对应实参() throws NoSuchMethodException {
+    @DisplayName("纯数字索引取对应实参")
+    void resolvesArgumentByNumericIndex() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         List<Object> result = MethodParamUtil.resolveAll(List.of("0", "1"), method, new Object[]{"cmd", "order"});
         assertThat(result).containsExactly("cmd", "order");
     }
 
     @Test
-    void 形参名匹配取对应实参() throws NoSuchMethodException {
+    @DisplayName("形参名匹配取对应实参")
+    void resolvesArgumentByParameterName() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         List<Object> result = MethodParamUtil.resolveAll(List.of("first", "second"), method, new Object[]{"cmd", "order"});
         assertThat(result).containsExactly("cmd", "order");
     }
 
     @Test
-    void paramName为空白时报错() throws NoSuchMethodException {
+    @DisplayName("paramName为空白时报错")
+    void rejectsBlankParamName() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("  "), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -43,7 +47,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void paramName格式非法时报错() throws NoSuchMethodException {
+    @DisplayName("paramName格式非法时报错")
+    void rejectsInvalidParamNameFormat() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("#abc"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -51,7 +56,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 索引越界时报错() throws NoSuchMethodException {
+    @DisplayName("索引越界时报错")
+    void rejectsOutOfBoundsIndex() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("5"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -59,7 +65,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 索引对应实参为null时报错() throws NoSuchMethodException {
+    @DisplayName("索引对应实参为null时报错")
+    void rejectsNullArgumentResolvedByIndex() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("0"), method, new Object[]{null, "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -67,7 +74,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 形参名对应实参为null时报错() throws NoSuchMethodException {
+    @DisplayName("形参名对应实参为null时报错")
+    void rejectsNullArgumentResolvedByName() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("first"), method, new Object[]{null, "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -75,7 +83,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 形参名不存在时报错() throws NoSuchMethodException {
+    @DisplayName("形参名不存在时报错")
+    void rejectsUnknownParameterName() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("notExist"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -83,7 +92,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 定位模式混用时抛错() throws NoSuchMethodException {
+    @DisplayName("定位模式混用时抛错")
+    void rejectsMixedResolutionModes() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("0", "second"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalStateException.class)
@@ -91,7 +101,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 超长数字索引报越界() throws NoSuchMethodException {
+    @DisplayName("超长数字索引报越界")
+    void rejectsOverflowingNumericIndexAsOutOfBounds() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("99999999999999999999"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -99,7 +110,8 @@ class MethodParamUtilTest {
     }
 
     @Test
-    void 全角数字报格式非法() throws NoSuchMethodException {
+    @DisplayName("全角数字报格式非法")
+    void rejectsFullWidthDigitsAsInvalidIndex() throws NoSuchMethodException {
         Method method = method("twoParams", String.class, String.class);
         assertThatThrownBy(() -> MethodParamUtil.resolveAll(List.of("０"), method, new Object[]{"cmd", "order"}))
                 .isInstanceOf(IllegalArgumentException.class)
