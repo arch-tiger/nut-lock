@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.starter;
+package io.github.archtiger.nut.lock.starter.aop;
 
 import io.github.archtiger.nut.lock.core.NutLockMethodResolver;
 import io.github.archtiger.nut.lock.core.NutLockTemplate;
@@ -6,6 +6,8 @@ import io.github.archtiger.nut.lock.core.annotation.NutLock;
 import io.github.archtiger.nut.lock.core.model.LockDefinitionBinding;
 import io.github.archtiger.nut.lock.core.model.LockProperties;
 import io.github.archtiger.nut.lock.core.model.LockRequest;
+import io.github.archtiger.nut.lock.starter.autoconfigure.NutLockComponents;
+import io.github.archtiger.nut.lock.starter.autoconfigure.NutLockProperties;
 import org.aopalliance.aop.Advice;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;

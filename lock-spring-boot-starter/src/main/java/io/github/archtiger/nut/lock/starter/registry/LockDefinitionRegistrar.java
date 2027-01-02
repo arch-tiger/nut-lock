@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.starter;
+package io.github.archtiger.nut.lock.starter.registry;
 
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import org.jspecify.annotations.NonNull;

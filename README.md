@@ -187,7 +187,7 @@ NutLockTemplate.begin().formatter(formatter).executor(executor)
   `LockDefinition.register(...)` 预注册（以具体实现类本身为原始类型与缓存 key；类型泛型 `T` 不可解析抛 `IllegalStateException`）；同一类型重复注册抛 `IllegalStateException`，不覆盖、不静默忽略；使用 starter 时同类型存在多个 Bean（含手动预注册与 Bean 并存）同样启动报错。
 - `lock-spring-boot-starter` 通过 `plant-zen.nut.lock.backend`（`redis`、`zookeeper` 或 `memory`）条件装配对应的
   `LockKeyFormatter` / `LockExecutor` 组件；未配置时默认为 `memory`（进程内实现，仅当前 JVM 互斥，不跨实例）；所选后端模块未引入或对应客户端 Bean（`RedissonClient` / `CuratorFramework`）缺失时启动报错提示依赖。
-  `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）。`NutLockTemplate` 不注册为
+  `plant-zen.nut.lock.timeout` / `expire` 配置全局默认超时与过期（毫秒，默认 `3000` / `30000`）；`plant-zen.nut.lock.key-prefix` 配置全局锁 key 前缀（默认 `nut_lock`，空白回退默认值）。`NutLockTemplate` 不注册为
   Bean。`NutLockComponents`（封装当前后端 `LockKeyFormatter` 与 `LockExecutor`）注册为公开 Bean，业务侧注入后取 `formatter`
   传给 `NutLockCalculator` 纯计算锁信息，或自行组装 `NutLockTemplate` 编程式加锁。
 - `lock-spring-boot-starter` 通过 Spring AOP 自动拦截 Spring 容器内 `@NutLock` 标注的方法，按 `NutLockMethodResolver` →

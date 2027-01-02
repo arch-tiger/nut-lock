@@ -53,7 +53,7 @@ public interface LockDefinition<T> {
      * @throws IllegalStateException 类型的泛型 T 无法解析为具体 Class，或该类型已注册
      */
     static <T extends LockDefinition<?>> void register(Class<T> type,
-                                                        Supplier<? extends T> factory) {
+                                                       Supplier<? extends T> factory) {
         Objects.requireNonNull(type, "type must not be null");
         Objects.requireNonNull(factory, "factory must not be null");
         LockDefinitionCache.register(type, factory);

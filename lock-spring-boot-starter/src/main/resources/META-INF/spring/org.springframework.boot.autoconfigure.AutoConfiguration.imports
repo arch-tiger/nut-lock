@@ -1,1 +1,4 @@
-io.github.archtiger.nut.lock.starter.NutLockAutoConfiguration
+io.github.archtiger.nut.lock.starter.autoconfigure.NutLockAutoConfiguration
+io.github.archtiger.nut.lock.starter.adapter.memory.MemoryConfiguration
+io.github.archtiger.nut.lock.starter.adapter.redis.RedisConfiguration
+io.github.archtiger.nut.lock.starter.adapter.zookeeper.ZookeeperConfiguration

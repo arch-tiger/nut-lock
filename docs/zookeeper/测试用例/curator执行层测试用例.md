@@ -12,7 +12,7 @@
 | 2 | 同路径复用实例 | `CuratorMutexRegistry` 对同路径连续取锁两次 | 返回同一 `InterProcessMutex` 实例 | reusesLockInstanceForSamePathInCustomRegistry |
 | 3 | 超容淘汰最旧条目 | 容量 2，依次取 `/a`、`/b`、`/c` | 再次取 `/a` 得到新实例 | evictsOldestEntryWhenCapacityExceeded |
 | 4 | 命中后移至表尾 | 容量 2，取 `/a`、`/b` 后再取 `/a`，最后取 `/c` | 再次取 `/b` 得到新实例 | evictsLeastRecentlyUsedEntryAfterHit |
-| 5 | 被持有的最旧条目超容时仍淘汰 | 容量 2，取 `/held` 并标记持有、取 `/second`、`/third` | 再次取 `/held` 得到新实例 | evictsHeldOldestEntryWhenCapacityExceeded |
+| 5 | 被持有的最旧条目超容时保留，释放后再淘汰 | 容量 2，取 `/held` 并标记持有、取 `/second`、`/third`；释放 `/held` 后依次取 `/fourth`、`/third`、`/fifth` | 持有中再次取 `/held` 复用同一实例；释放后经访问序成为 eldest 再超容时淘汰 | heldOldestEntrySurvivesEvictionUntilReleased |
 | 6 | 单锁获取与释放 | 注入成功的 `InterProcessLock` 替身 | `lock` 后 `isHeldByCurrentThread()` 为真，`unlock` 后为假并调用底层 `release` | tracksHeldStateAcrossAcquireAndRelease |
 | 7 | 联锁顺序获取与逆序释放 | 两项 `LockBundle`，注入成功替身按序记录调用 | 按 `items` 顺序获取、逆序释放 | acquiresInOrderAndReleasesInReverse |
 | 8 | 联锁获取超时 | 第二把锁 `acquire` 返回 `false` | 抛 `IllegalStateException` 提示 `Lock acquire timed out`，已获取的第一把被回滚 | rollsBackAcquiredLocksAndThrowsOnTimeout |

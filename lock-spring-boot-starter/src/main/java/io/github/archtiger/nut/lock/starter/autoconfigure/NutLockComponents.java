@@ -1,4 +1,4 @@
-package io.github.archtiger.nut.lock.starter;
+package io.github.archtiger.nut.lock.starter.autoconfigure;
 
 import io.github.archtiger.nut.lock.core.spec.acquire.LockKeyFormatter;
 import io.github.archtiger.nut.lock.core.spec.execute.LockExecutor;

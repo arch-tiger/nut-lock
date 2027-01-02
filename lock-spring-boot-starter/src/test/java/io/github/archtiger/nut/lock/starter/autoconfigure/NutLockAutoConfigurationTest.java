@@ -1,6 +1,11 @@
-package io.github.archtiger.nut.lock.starter;
+package io.github.archtiger.nut.lock.starter.autoconfigure;
 
 import io.github.archtiger.nut.lock.core.constant.LockConstant;
+import io.github.archtiger.nut.lock.core.model.LockIdentity;
+import io.github.archtiger.nut.lock.starter.adapter.memory.MemoryConfiguration;
+import io.github.archtiger.nut.lock.starter.adapter.redis.RedisConfiguration;
+import io.github.archtiger.nut.lock.starter.registry.LockDefinitionRegistrar;
+import io.github.archtiger.nut.lock.starter.adapter.zookeeper.ZookeeperConfiguration;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockSpec;
@@ -30,8 +35,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class NutLockAutoConfigurationTest {
 
+    private static final LockIdentity ORDER = LockIdentity.builder().namespace("order").parts(List.of("o1")).build();
+
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(NutLockAutoConfiguration.class));
+            .withConfiguration(AutoConfigurations.of(NutLockAutoConfiguration.class, MemoryConfiguration.class,
+                    RedisConfiguration.class, ZookeeperConfiguration.class));
 
     @Test
     @DisplayName("选择redis但缺少lockRedis模块时启动失败并提示依赖")
@@ -159,6 +167,62 @@ class NutLockAutoConfigurationTest {
                 .run(context -> assertThat(context.getBean(NutLockProperties.class))
                         .extracting(NutLockProperties::getTimeout, NutLockProperties::getExpire)
                         .containsExactly(1000L, 5000L));
+    }
+
+    @Test
+    @DisplayName("未配置key前缀时取框架兜底常量")
+    void bindsDefaultKeyPrefixWhenAbsent() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory")
+                .run(context -> assertThat(context.getBean(NutLockProperties.class).getKeyPrefix())
+                        .isEqualTo(LockConstant.KEY_PREFIX));
+    }
+
+    @Test
+    @DisplayName("自定义key前缀配置绑定到属性")
+    void bindsCustomKeyPrefix() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory", "plant-zen.nut.lock.key-prefix=app")
+                .run(context -> assertThat(context.getBean(NutLockProperties.class).getKeyPrefix())
+                        .isEqualTo("app"));
+    }
+
+    @Test
+    @DisplayName("memory后端按自定义key前缀生成key")
+    void appliesCustomKeyPrefixToMemoryFormatter() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory", "plant-zen.nut.lock.key-prefix=app")
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).formatter().format(ORDER))
+                        .startsWith("app:order:"));
+    }
+
+    @Test
+    @DisplayName("redis后端按自定义key前缀生成key")
+    void appliesCustomKeyPrefixToRedisFormatter() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=redis", "plant-zen.nut.lock.key-prefix=app")
+                .withBean(RedissonClient.class, () -> stub(RedissonClient.class))
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).formatter().format(ORDER))
+                        .startsWith("app:order:"));
+    }
+
+    @Test
+    @DisplayName("zookeeper后端按自定义key前缀生成路径")
+    void appliesCustomKeyPrefixToZookeeperFormatter() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=zookeeper", "plant-zen.nut.lock.key-prefix=app")
+                .withBean(CuratorFramework.class, () -> stub(CuratorFramework.class))
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).formatter().format(ORDER))
+                        .startsWith("/app/order/"));
+    }
+
+    @Test
+    @DisplayName("key前缀为空白时回退框架兜底常量")
+    void fallsBackToDefaultKeyPrefixWhenBlank() {
+        contextRunner
+                .withPropertyValues("plant-zen.nut.lock.backend=memory", "plant-zen.nut.lock.key-prefix=   ")
+                .run(context -> assertThat(context.getBean(NutLockComponents.class).formatter().format(ORDER))
+                        .startsWith(LockConstant.KEY_PREFIX + ":order:"));
     }
 
     @Test

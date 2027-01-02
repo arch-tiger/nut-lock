@@ -1,4 +1,9 @@
-package io.github.archtiger.nut.lock.starter;
+package io.github.archtiger.nut.lock.starter.aop;
+
+import io.github.archtiger.nut.lock.starter.autoconfigure.NutLockAutoConfiguration;
+import io.github.archtiger.nut.lock.starter.autoconfigure.NutLockComponents;
+import io.github.archtiger.nut.lock.starter.autoconfigure.NutLockProperties;
+import io.github.archtiger.nut.lock.starter.adapter.memory.MemoryConfiguration;
 
 import io.github.archtiger.nut.lock.core.annotation.Item;
 import io.github.archtiger.nut.lock.core.annotation.NutLock;
@@ -59,7 +64,8 @@ class NutLockAspectTest {
     private static final InMemoryKeyFormatter FORMATTER = new InMemoryKeyFormatter();
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, NutLockAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, NutLockAutoConfiguration.class,
+                    MemoryConfiguration.class))
             .withUserConfiguration(TestConfig.class);
 
     @BeforeAll
@@ -393,7 +399,7 @@ class NutLockAspectTest {
             this.components = components;
         }
 
-        @Around("execution(* io.github.archtiger.nut.lock.starter.NutLockAspectTest.TargetService.withTx(..))")
+        @Around("execution(* io.github.archtiger.nut.lock.starter.aop.NutLockAspectTest.TargetService.withTx(..))")
         public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
             try {
                 lockHeldDuringTransaction = !tryAcquireAsync(components.executor(), ORDER)
