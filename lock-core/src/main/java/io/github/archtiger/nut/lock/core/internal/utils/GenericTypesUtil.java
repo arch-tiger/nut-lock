@@ -14,14 +14,14 @@ import java.util.Map;
  * @author LiXin
  * @since 2026/12/30
  */
-public final class GenericTypes {
+public final class GenericTypesUtil {
 
     /**
      * 递归替换的最大深度：类型变量链式绑定超过此深度即停止，防御环与超长桥接。
      */
     private static final int MAX_SUBSTITUTION_DEPTH = 16;
 
-    private GenericTypes() {
+    private GenericTypesUtil() {
     }
 
     /**

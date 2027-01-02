@@ -13,41 +13,41 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author LiXin
  * @since 2027/01/01
  */
-class CallerOriginTest {
+class CallerOriginUtilTest {
 
     static final class Helper {
         static String capture() {
-            return CallerOrigin.of(Helper.class);
+            return CallerOriginUtil.of(Helper.class);
         }
     }
 
     static final class ReflectiveEntry {
         static String capture() {
-            return CallerOrigin.of(ReflectiveEntry.class);
+            return CallerOriginUtil.of(ReflectiveEntry.class);
         }
     }
 
     @Test
     @DisplayName("无忽略类时定位到直接调用点")
     void locatesDirectCallerWithoutIgnoredClasses() {
-        assertThat(CallerOrigin.of())
-                .contains(CallerOriginTest.class.getName())
+        assertThat(CallerOriginUtil.of())
+                .contains(CallerOriginUtilTest.class.getName())
                 .contains("locatesDirectCallerWithoutIgnoredClasses")
-                .doesNotContain("CallerOrigin.of(");
+                .doesNotContain("CallerOriginUtil.of(");
     }
 
     @Test
     @DisplayName("来源格式为类方法文件与行号")
     void formatsOriginAsClassMethodFileAndLine() {
-        assertThat(CallerOrigin.of())
-                .matches(".*\\.formatsOriginAsClassMethodFileAndLine\\(CallerOriginTest\\.java:[1-9]\\d*\\)");
+        assertThat(CallerOriginUtil.of())
+                .matches(".*\\.formatsOriginAsClassMethodFileAndLine\\(CallerOriginUtilTest\\.java:[1-9]\\d*\\)");
     }
 
     @Test
     @DisplayName("忽略指定类后上溯到上一层调用点")
     void walksUpToCallerAfterIgnoringClass() {
         assertThat(Helper.capture())
-                .matches(".*CallerOriginTest\\.walksUpToCallerAfterIgnoringClass\\(CallerOriginTest\\.java:[1-9]\\d*\\)");
+                .matches(".*CallerOriginUtilTest\\.walksUpToCallerAfterIgnoringClass\\(CallerOriginUtilTest\\.java:[1-9]\\d*\\)");
     }
 
     @Test
@@ -57,7 +57,7 @@ class CallerOriginTest {
         method.setAccessible(true);
         assertThat((String) method.invoke(null))
                 .doesNotContain("jdk.internal.reflect")
-                .contains(CallerOriginTest.class.getName())
+                .contains(CallerOriginUtilTest.class.getName())
                 .contains("excludesHiddenReflectionFrames");
     }
 }

@@ -6,11 +6,11 @@ package io.github.archtiger.nut.lock.core.internal.utils;
  * @author LiXin
  * @since 2027/01/01
  */
-public final class CallerOrigin {
+public final class CallerOriginUtil {
 
     private static final StackWalker WALKER = StackWalker.getInstance();
 
-    private CallerOrigin() {
+    private CallerOriginUtil() {
     }
 
     /**
@@ -27,7 +27,7 @@ public final class CallerOrigin {
 
     private static boolean isIgnored(StackWalker.StackFrame frame, Class<?>[] ignored) {
         String name = frame.getClassName();
-        if (name.equals(CallerOrigin.class.getName())) {
+        if (name.equals(CallerOriginUtil.class.getName())) {
             return true;
         }
         for (Class<?> type : ignored) {

@@ -13,7 +13,7 @@
 - `NutLockProperties` 绑定 `plant-zen.nut.lock.backend`、`timeout`、`expire`；校验与条件装配共用该前缀。
 - `NutLockAutoConfiguration` 构造器校验 backend 取值与所选后端模块是否就绪，模块存在性按 `ClassUtils.getDefaultClassLoader()` 判定。
 - `NutLockComponents`（含 `LockKeyFormatter` / `LockExecutor`）由嵌套配置类按 `@ConditionalOnClass` 与 `@ConditionalOnProperty` 装配，格式化器由当前后端提供（如 `RedissonKeyFormatter`）；客户端在 `@Bean` 方法内通过 `ApplicationContext#getBean` 获取，避免库代码对应用侧 Bean 的静态注入告警，也不依赖 `@ConditionalOnBean` 的自动配置顺序；缺失时转成带 backend 与客户端类名的 `IllegalStateException`。
-- ZooKeeper 锁实例注册表由 `SpringZookeeperLockRegistry` 选择：容器声明 Spring `ZookeeperLockRegistry` Bean 时，将其 `obtain` 适配为 `InterProcessLockRegistry` 供 `CuratorLockExecutor` 使用，否则构造 `CuratorMutexRegistry`；通过类名反射访问 Spring Integration，starter 不引入该依赖。复用外部注册表 Bean 时，其 `KeyToPathStrategy.pathFor(key)` 须原样返回 key，保证与未声明该 Bean 的实例锁路径一致。
+- ZooKeeper 锁实例注册表：starter 固定构造 `CuratorMutexRegistry` 供 `CuratorLockExecutor` 使用，不接入 Spring `ZookeeperLockRegistry`；`InterProcessLockRegistry` 保留为 `CuratorLockExecutor` 的扩展点，由应用自行装配。
 - `LockDefinitionRegistrar` 实现 `SmartInitializingSingleton`，在所有单例 Bean 实例化完成后通过 `getBeansOfType(LockDefinition.class)` 收集全部锁定义 Bean，以 `AopUtils.getTargetClass` 取得的原始实现类（普通 Bean 为自身类，CGLIB 与 JDK 代理为目标实现类）作为缓存 key，实例直接用容器内 Bean 经 `LockDefinition.register(type, supplier)` 写入缓存；不做运行期 `type.cast`，条目实例以 `LockDefinition` 接口暴露，类型泛型不可解析时启动失败；重复注册与泛型校验统一由 `LockDefinition.register` 判定，同类型多个 Bean 或手动注册与 Bean 并存时均启动失败，starter 不另设判重逻辑。
 
 ## 三、AOP 拦截

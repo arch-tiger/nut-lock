@@ -1,7 +1,7 @@
 package io.github.archtiger.nut.lock.core.internal;
 
-import io.github.archtiger.nut.lock.core.internal.utils.CallerOrigin;
-import io.github.archtiger.nut.lock.core.internal.utils.GenericTypes;
+import io.github.archtiger.nut.lock.core.internal.utils.CallerOriginUtil;
+import io.github.archtiger.nut.lock.core.internal.utils.GenericTypesUtil;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinition;
 import io.github.archtiger.nut.lock.core.spec.acquire.LockDefinitionEntry;
 import org.jspecify.annotations.NonNull;
@@ -49,8 +49,8 @@ public final class LockDefinitionCache {
      *
      * @throws IllegalStateException 类型的泛型 T 无法解析为具体 Class，或该类型已注册
      */
-    public static <T extends LockDefinition<?>> LockDefinitionEntry register(Class<T> type,
-                                                                             Supplier<? extends T> factory) {
+    public static <T extends LockDefinition<?>> void register(Class<T> type,
+                                                              Supplier<? extends T> factory) {
         Objects.requireNonNull(type, "type must not be null");
         Objects.requireNonNull(factory, "factory must not be null");
         final Holder holder = CACHE.get(type);
@@ -64,7 +64,6 @@ public final class LockDefinitionCache {
             LockDefinitionEntry entry = new LockDefinitionEntry(created, parameterType);
             holder.origin = callerOrigin();
             holder.ref = entry;
-            return entry;
         }
     }
 
@@ -72,16 +71,16 @@ public final class LockDefinitionCache {
      * 取首个非框架缓存入口的调用点，用于重复注册诊断。
      */
     private static String callerOrigin() {
-        return CallerOrigin.of(Thread.class, LockDefinitionCache.class, LockDefinition.class);
+        return CallerOriginUtil.of(Thread.class, LockDefinitionCache.class, LockDefinition.class);
     }
 
     /**
      * 从类型解析锁参数泛型类型；无法解析为具体 Class 时抛异常。
      */
     private static Class<?> resolveParameterType(Class<?> declaredType) {
-        Type[] arguments = GenericTypes.findArguments(declaredType, LockDefinition.class);
+        Type[] arguments = GenericTypesUtil.findArguments(declaredType, LockDefinition.class);
         Class<?> parameterType = arguments == null || arguments.length == 0
-                ? null : GenericTypes.toClass(arguments[0]);
+                ? null : GenericTypesUtil.toClass(arguments[0]);
         if (parameterType == null) {
             throw new IllegalStateException("Cannot resolve LockDefinition parameter type: " + declaredType.getName());
         }

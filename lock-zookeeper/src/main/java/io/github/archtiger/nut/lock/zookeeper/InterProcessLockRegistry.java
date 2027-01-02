@@ -12,7 +12,7 @@ import org.apache.curator.framework.recipes.locks.InterProcessLock;
 public interface InterProcessLockRegistry {
 
     /**
-     * 按路径取锁实例，同一路径须返回同一实例以保证同线程重入计数连续。
+     * 按路径取锁实例，条目仍在缓存时同一路径返回同一实例以保证同线程重入计数连续。
      *
      * @param path 锁路径
      * @return 可复用的进程间锁实例

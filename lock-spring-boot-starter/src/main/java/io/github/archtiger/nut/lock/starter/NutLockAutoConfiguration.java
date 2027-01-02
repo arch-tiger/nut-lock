@@ -4,6 +4,7 @@ import io.github.archtiger.nut.lock.core.memory.InMemoryKeyFormatter;
 import io.github.archtiger.nut.lock.core.memory.InMemoryLockExecutor;
 import io.github.archtiger.nut.lock.zookeeper.CuratorKeyFormatter;
 import io.github.archtiger.nut.lock.zookeeper.CuratorLockExecutor;
+import io.github.archtiger.nut.lock.zookeeper.CuratorMutexRegistry;
 import io.github.archtiger.nut.lock.redis.RedissonKeyFormatter;
 import io.github.archtiger.nut.lock.redis.RedissonLockExecutor;
 import lombok.extern.slf4j.Slf4j;
@@ -116,7 +117,7 @@ public class NutLockAutoConfiguration {
         NutLockComponents curatorNutLockComponents(ApplicationContext context) {
             CuratorFramework client = requireClientBean(context, CuratorFramework.class, BACKEND_ZOOKEEPER);
             return new NutLockComponents(new CuratorKeyFormatter(),
-                    new CuratorLockExecutor(SpringZookeeperLockRegistry.resolve(context, client)));
+                    new CuratorLockExecutor(new CuratorMutexRegistry(client)));
         }
     }
 

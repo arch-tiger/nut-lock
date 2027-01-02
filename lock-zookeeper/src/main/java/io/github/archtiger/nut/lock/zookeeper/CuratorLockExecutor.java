@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 基于 Curator 的执行层：按锁计算产物组装延迟加锁的分布式锁，lock 时才从注册表取锁并获取。
+ * 基于 Curator 的执行层：execute 时按锁项路径从注册表取锁，lock 时才真正获取。
  * <p>
  * ZooKeeper 临时顺序节点随客户端会话失效自动释放，故 expire 不参与加锁；
  * timeout 作为 acquire 的等待时间，超时未获取抛异常。

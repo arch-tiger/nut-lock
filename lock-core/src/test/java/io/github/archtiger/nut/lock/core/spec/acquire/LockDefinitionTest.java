@@ -75,14 +75,16 @@ class LockDefinitionTest {
     @Test
     @DisplayName("按原始类型注册后取回实例")
     void retrievesInstanceByDeclaredRawType() {
-        LockDefinitionEntry entry = LockDefinition.register(DirectLock.class, DirectLock::new);
+        LockDefinition.register(DirectLock.class, DirectLock::new);
+        LockDefinitionEntry entry = LockDefinition.getOrThrow(DirectLock.class);
         assertThat(entry.instance()).isInstanceOf(DirectLock.class);
     }
 
     @Test
     @DisplayName("缓存条目保留声明类型的泛型实参")
     void preservesDeclaredGenericArgumentInCacheEntry() {
-        LockDefinitionEntry entry = LockDefinition.register(GenericLock.class, GenericLock::new);
+        LockDefinition.register(GenericLock.class, GenericLock::new);
+        LockDefinitionEntry entry = LockDefinition.getOrThrow(GenericLock.class);
         assertThat(entry.parameterType()).isEqualTo(Integer.class);
     }
 

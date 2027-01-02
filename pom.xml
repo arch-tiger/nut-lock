@@ -51,7 +51,6 @@
         <!-- Spring 编译期基线：仅 starter 模块编译期借用，provided 不传递，运行期由应用方 classpath 决定 -->
         <spring-boot.version>3.3.5</spring-boot.version>
         <spring-framework.version>6.1.14</spring-framework.version>
-        <spring-integration.version>6.3.5</spring-integration.version>
         <!-- Redisson 基线版本：兼容 Spring Boot 3.x（jakarta），调用方可通过自身 dependencyManagement 覆盖 -->
         <redisson.version>3.37.0</redisson.version>
         <!-- Curator 基线版本：提供 InterProcessMutex / InterProcessMultiLock，调用方可通过自身 dependencyManagement 覆盖 -->
@@ -142,13 +141,6 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-test</artifactId>
                 <version>${spring-boot.version}</version>
-            </dependency>
-            <!-- starter 测试期借用的 Spring Integration Zookeeper：验证注册表复用，不向调用方传递 -->
-            <dependency>
-                <groupId>org.springframework.integration</groupId>
-                <artifactId>spring-integration-zookeeper</artifactId>
-                <version>${spring-integration.version}</version>
-                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.assertj</groupId>

@@ -8,9 +8,10 @@ import org.apache.curator.framework.recipes.locks.InterProcessMultiLock;
 import java.util.List;
 
 /**
- * Curator 分布式锁：lock 时获取单锁或联锁，unlock 时校验全部持有后逆序释放、忽略单把失败。
+ * Curator 分布式锁：lock 时获取单锁或联锁，unlock 时校验当前线程持有后逆序释放。
  * <p>
- * 锁实例由注入的注册表按路径复用，持有状态由本对象维护，不依赖具体锁实现的线程级判定。
+ * 锁实例由注入的注册表按路径复用；持有线程与重入计数由本对象维护，不依赖底层实现的线程级判定；
+ * 释放失败时保留持有状态。
  *
  * @author LiXin
  * @since 2026/12/30
@@ -19,8 +20,10 @@ final class CuratorDistributedLock extends AbstractDistributedLock {
 
     private final List<InterProcessLock> locks;
     private final long waitMillis;
-    private volatile InterProcessLock delegate;
-    private volatile boolean acquired;
+    private final Object stateLock = new Object();
+    private Thread owner;
+    private int holdCount;
+    private InterProcessLock delegate;
 
     CuratorDistributedLock(List<InterProcessLock> locks, long waitMillis, String description) {
         super(description);
@@ -29,7 +32,13 @@ final class CuratorDistributedLock extends AbstractDistributedLock {
     }
 
     @Override
-    public synchronized void lock() {
+    public void lock() {
+        synchronized (stateLock) {
+            if (owner == Thread.currentThread()) {
+                holdCount++;
+                return;
+            }
+        }
         InterProcessLock lock = locks.size() == 1
                 ? locks.get(0)
                 : new InterProcessMultiLock(locks);
@@ -45,26 +54,38 @@ final class CuratorDistributedLock extends AbstractDistributedLock {
         if (!locked) {
             throw new IllegalStateException("Lock acquire timed out: " + description());
         }
-        this.delegate = lock;
-        this.acquired = true;
+        synchronized (stateLock) {
+            owner = Thread.currentThread();
+            holdCount = 1;
+            delegate = lock;
+        }
     }
 
     @Override
     public void unlock() {
-        if (!isHeldByCurrentThread()) {
-            throw new IllegalMonitorStateException("Lock is not held by current thread: " + description());
-        }
-        try {
-            delegate.release();
-        } catch (Exception e) {
-            throw new IllegalStateException("Lock release failed: " + description(), e);
-        } finally {
-            acquired = false;
+        synchronized (stateLock) {
+            if (owner != Thread.currentThread()) {
+                throw new IllegalMonitorStateException("Lock is not held by current thread: " + description());
+            }
+            if (holdCount > 1) {
+                holdCount--;
+                return;
+            }
+            try {
+                delegate.release();
+            } catch (Exception e) {
+                throw new IllegalStateException("Lock release failed: " + description(), e);
+            }
+            owner = null;
+            holdCount = 0;
+            delegate = null;
         }
     }
 
     @Override
     public boolean isHeldByCurrentThread() {
-        return acquired;
+        synchronized (stateLock) {
+            return owner == Thread.currentThread();
+        }
     }
 }
