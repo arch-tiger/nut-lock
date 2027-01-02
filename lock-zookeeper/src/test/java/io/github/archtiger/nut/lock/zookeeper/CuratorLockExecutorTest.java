@@ -80,8 +80,8 @@ class CuratorLockExecutorTest {
     }
 
     @Test
-    @DisplayName("被持有的最旧条目在超容时仍淘汰")
-    void evictsHeldOldestEntryWhenCapacityExceeded() {
+    @DisplayName("被持有的最旧条目在超容时保留，释放后成为空闲最旧条目再淘汰")
+    void heldOldestEntrySurvivesEvictionUntilReleased() {
         Map<String, ControllableMutex> mutexes = new HashMap<>();
         CuratorMutexRegistry registry = registryWithCapacity(2, mutexes);
         InterProcessLock held = registry.obtain("/held");
@@ -89,6 +89,14 @@ class CuratorLockExecutorTest {
         registry.obtain("/second");
         registry.obtain("/third");
 
+        // 持有中超容：eldest=/held 被豁免，命中复用同一实例
+        assertThat(registry.obtain("/held")).isSameAs(held);
+
+        // 释放后：/held 空闲，经访问序刷成 eldest，再超容时淘汰
+        mutexes.get("/held").setHeld(false);
+        registry.obtain("/fourth");   // 淘汰 eldest=/second
+        registry.obtain("/third");    // 命中移尾，/held 升为 eldest
+        registry.obtain("/fifth");    // 淘汰 eldest=/held
         assertThat(registry.obtain("/held")).isNotSameAs(held);
     }
 

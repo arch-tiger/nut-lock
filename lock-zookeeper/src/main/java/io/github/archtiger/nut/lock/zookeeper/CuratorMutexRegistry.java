@@ -10,9 +10,9 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
 /**
- * Curator 进程内锁实例注册表：按路径复用 InterProcessMutex，使同线程重入计数连续；
- * 每次新建实例会令同线程排到自己临时节点之后直至超时。缓存为有界访问序 LRU，
- * 超容时无条件淘汰最旧条目。
+ * 进程内 InterProcessMutex 实例注册表：按路径复用实例，命中时同线程重入计数连续；
+ * 同路径旧实例仍被本进程持有时新建实例，同线程会排到自己临时节点之后直至超时。
+ * 按访问序 LRU 淘汰：超容且最旧条目未被本进程持有时仅淘汰该条目；最旧条目被持有则本次不淘汰，容量可被突破。
  *
  * @author LiXin
  * @since 2027/1/1
@@ -28,7 +28,7 @@ public class CuratorMutexRegistry implements InterProcessLockRegistry {
 
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, InterProcessMutex> eldest) {
-            return size() > capacity;
+            return size() > capacity && !eldest.getValue().isAcquiredInThisProcess();
         }
     };
 
