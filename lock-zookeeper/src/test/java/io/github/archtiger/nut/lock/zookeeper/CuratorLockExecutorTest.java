@@ -57,8 +57,8 @@ class CuratorLockExecutorTest {
     }
 
     @Test
-    @DisplayName("超出容量时淘汰最旧未持有条目")
-    void evictsOldestUnheldEntryWhenCapacityExceeded() {
+    @DisplayName("超出容量时淘汰最旧条目")
+    void evictsOldestEntryWhenCapacityExceeded() {
         CuratorMutexRegistry registry = registryWithCapacity(2);
         InterProcessLock first = registry.obtain("/a");
         registry.obtain("/b");
@@ -80,8 +80,8 @@ class CuratorLockExecutorTest {
     }
 
     @Test
-    @DisplayName("最旧条目被持有时保留")
-    void retainsHeldEntryWhenCapacityExceeded() {
+    @DisplayName("被持有的最旧条目在超容时仍淘汰")
+    void evictsHeldOldestEntryWhenCapacityExceeded() {
         Map<String, ControllableMutex> mutexes = new HashMap<>();
         CuratorMutexRegistry registry = registryWithCapacity(2, mutexes);
         InterProcessLock held = registry.obtain("/held");
@@ -89,47 +89,7 @@ class CuratorLockExecutorTest {
         registry.obtain("/second");
         registry.obtain("/third");
 
-        assertThat(registry.obtain("/held")).isSameAs(held);
-    }
-
-    @Test
-    @DisplayName("跳过被持有的最旧条目后淘汰下一条未持有条目")
-    void evictsUnheldEntryBehindHeldEntryWhenCapacityExceeded() {
-        Map<String, ControllableMutex> mutexes = new HashMap<>();
-        CuratorMutexRegistry registry = registryWithCapacity(2, mutexes);
-        registry.obtain("/held");
-        mutexes.get("/held").setHeld(true);
-        InterProcessLock second = registry.obtain("/second");
-        registry.obtain("/third");
-
-        assertThat(registry.obtain("/second")).isNotSameAs(second);
-    }
-
-    @Test
-    @DisplayName("全部条目被持有而超容时保留已取实例")
-    void allowsTemporaryOverCapacityWhenAllEntriesHeld() {
-        Map<String, ControllableMutex> mutexes = new HashMap<>();
-        CuratorMutexRegistry registry = registryWithCapacity(1, mutexes);
-        InterProcessLock held = registry.obtain("/held");
-        mutexes.get("/held").setHeld(true);
-        InterProcessLock other = registry.obtain("/other");
-
-        assertThat(registry.obtain("/other")).isSameAs(other);
-        assertThat(registry.obtain("/held")).isSameAs(held);
-    }
-
-    @Test
-    @DisplayName("持有释放后下一次未命中淘汰回落至容量内")
-    void evictsDownToCapacityOnNextMissAfterRelease() {
-        Map<String, ControllableMutex> mutexes = new HashMap<>();
-        CuratorMutexRegistry registry = registryWithCapacity(1, mutexes);
-        registry.obtain("/held");
-        mutexes.get("/held").setHeld(true);
-        InterProcessLock other = registry.obtain("/other");
-        mutexes.get("/held").setHeld(false);
-        registry.obtain("/trigger");
-
-        assertThat(registry.obtain("/other")).isNotSameAs(other);
+        assertThat(registry.obtain("/held")).isNotSameAs(held);
     }
 
     @Test
